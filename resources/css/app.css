@@ -1,0 +1,1202 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ | Design structure borrowed from inventory-pos (shadcn "new-york" tokens/
+ | layout) but recoloured to this project's brand: primary #F2542D (orange),
+ | brand accent #F2542D. Colours are bare HSL triples so Tailwind can
+ | apply opacity via hsl(var(--x) / <alpha-value>) in both light and dark mode.
+ */
+:root {
+    /* Surfaces */
+    --background: 0 0% 100%;
+    --foreground: 215 18% 32%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 18% 32%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 18% 32%;
+
+    /* Brand primary — #F2542D (orange) */
+    --primary: 12 88% 56%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Neutral supporting tones */
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222 47% 20%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222 47% 20%;
+
+    /* Brand accent — #F2542D (orange) */
+    --brand: 12 88% 56%;
+    --brand-foreground: 0 0% 100%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 246 57% 56%;
+    --radius: 0.5rem;
+
+    /* Sidebar — light canvas, brand-tinted active state */
+    --sidebar-background: 210 40% 98%;
+    --sidebar-foreground: 215 18% 32%;
+    --sidebar-primary: 12 88% 56%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 12 60% 96%;
+    --sidebar-accent-foreground: 12 88% 46%;
+    --sidebar-border: 214 32% 91%;
+    --sidebar-ring: 12 88% 56%;
+}
+
+/* Dark mode keeps the same brand colours while changing the neutral surfaces.
+   The class is painted on <html> by lib/colorMode before Vue mounts. */
+.dark {
+    /* Graphite surfaces keep the interface calm while the restaurant brand
+       remains the single warm accent. The previous navy/purple mix made
+       cards, hover states, and the sidebar feel like separate themes. */
+    --background: 222 22% 8%;
+    --foreground: 215 25% 94%;
+    --card: 222 20% 12%;
+    --card-foreground: 215 25% 94%;
+    --popover: 222 20% 14%;
+    --popover-foreground: 215 25% 94%;
+
+    --secondary: 222 18% 18%;
+    --secondary-foreground: 215 25% 94%;
+    --muted: 222 18% 17%;
+    --muted-foreground: 215 14% 68%;
+    --accent: 222 18% 21%;
+    --accent-foreground: 215 25% 96%;
+
+    --destructive: 0 63% 45%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 220 17% 25%;
+    --input: 220 17% 29%;
+    --ring: 12 88% 64%;
+
+    --sidebar-background: 222 22% 10%;
+    --sidebar-foreground: 215 20% 90%;
+    --sidebar-accent: var(--sidebar-accent-dark, 12 42% 20%) !important;
+    --sidebar-accent-foreground: var(--sidebar-accent-foreground-dark, 12 90% 78%) !important;
+    --sidebar-border: 220 18% 23%;
+    --sidebar-ring: 12 88% 64%;
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    html,
+    body,
+    #app {
+        height: 100%;
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+
+    body {
+        @apply bg-background text-foreground antialiased;
+    }
+
+    .grid > * {
+        min-width: 0;
+    }
+}
+
+@layer components {
+    /* Simple application shell: calm surfaces, one accent, and clear depth. */
+    .app-shell-canvas {
+        background: hsl(0 0% 94%);
+    }
+    .app-sidebar {
+        border-right: 1px solid hsl(var(--border));
+        background: hsl(var(--sidebar-background));
+    }
+    .app-content-shell {
+        background: hsl(210 25% 98%);
+    }
+    .app-scrollbar {
+        scrollbar-width: thin;
+        scrollbar-color: hsl(var(--muted-foreground) / 0.32) transparent;
+    }
+    .app-scrollbar::-webkit-scrollbar {
+        width: 7px;
+        height: 7px;
+    }
+    .app-scrollbar::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    .app-scrollbar::-webkit-scrollbar-thumb {
+        border: 2px solid transparent;
+        border-radius: 9999px;
+        background-clip: padding-box;
+        background-color: hsl(var(--muted-foreground) / 0.32);
+    }
+    .app-scrollbar::-webkit-scrollbar-thumb:hover {
+        background-color: hsl(var(--primary) / 0.62);
+    }
+    .app-topbar {
+        background: hsl(var(--card) / 0.96);
+        border-bottom-color: hsl(var(--border));
+        backdrop-filter: blur(10px);
+    }
+    .sidebar-brand-mark {
+        background: hsl(var(--primary));
+        box-shadow: 0 4px 10px hsl(var(--primary) / 0.18);
+    }
+    .sidebar-menu-item {
+        @apply flex min-h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg px-2.5 py-2 text-left text-sm text-sidebar-foreground/80 transition-colors;
+    }
+    .sidebar-menu-item:hover {
+        background: hsl(var(--primary) / 0.08);
+        color: hsl(var(--primary));
+    }
+    .sidebar-menu-item-active {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-weight: 600;
+        box-shadow: 0 5px 12px hsl(var(--primary) / 0.18);
+    }
+    .sidebar-profile {
+        border-top: 1px solid hsl(var(--border));
+    }
+    .page-hero {
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        box-shadow: 0 1px 2px hsl(222 47% 11% / 0.04);
+    }
+    .page-kicker {
+        @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-brand;
+    }
+    .section-heading {
+        @apply flex flex-wrap items-end justify-between gap-2;
+    }
+    .page-hero .btn-primary {
+        background-color: hsl(var(--brand));
+        color: hsl(var(--brand-foreground));
+    }
+    .dashboard-page {
+        background: hsl(210 25% 98%);
+    }
+    .dashboard-chart-card,
+    .dashboard-list-card,
+    .dashboard-business-card {
+        border-color: hsl(var(--border) / 0.7);
+        border-radius: 1.1rem;
+        box-shadow: 0 8px 22px hsl(222 47% 11% / 0.035);
+    }
+    .dashboard-header-row {
+        min-height: 4.25rem;
+    }
+    .dashboard-greeting-row {
+        min-height: 5.5rem;
+    }
+    .dashboard-greeting-kicker {
+        @apply mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground;
+    }
+    .dashboard-greeting-dot {
+        @apply size-2 rounded-full;
+        background: hsl(var(--primary));
+        box-shadow: 0 0 0 4px hsl(var(--primary) / 0.12);
+    }
+    .dashboard-greeting-title {
+        @apply text-2xl font-black tracking-tight text-foreground sm:text-3xl;
+        line-height: 1.1;
+    }
+    .dashboard-greeting-subtitle {
+        @apply mt-1 text-sm text-muted-foreground;
+    }
+    .dashboard-greeting-title span:last-child {
+        display: inline-block;
+        transform-origin: 70% 70%;
+        animation: dashboard-wave 2.6s ease-in-out infinite;
+    }
+    @keyframes dashboard-wave {
+        0%, 60%, 100% { transform: rotate(0deg); }
+        68% { transform: rotate(12deg); }
+        76% { transform: rotate(-8deg); }
+        84% { transform: rotate(10deg); }
+        92% { transform: rotate(-4deg); }
+    }
+    .dashboard-chart-card,
+    .dashboard-list-card,
+    .dashboard-business-card {
+        background: hsl(var(--card));
+    }
+    .dashboard-kpi-orange,
+    .dashboard-kpi-green,
+    .dashboard-kpi-yellow,
+    .dashboard-kpi-lavender {
+        border-radius: 1.1rem;
+        box-shadow: 0 8px 20px hsl(222 47% 11% / 0.025);
+    }
+    .dashboard-business-card {
+        @apply p-4 sm:p-5;
+    }
+    .dashboard-kpi-orange {
+        border-color: hsl(25 95% 60% / 0.24);
+        background: hsl(25 95% 60% / 0.08);
+    }
+    .dashboard-kpi-green {
+        border-color: hsl(145 72% 55% / 0.24);
+        background: hsl(145 72% 55% / 0.08);
+    }
+    .dashboard-kpi-yellow {
+        border-color: hsl(52 96% 62% / 0.3);
+        background: hsl(52 96% 62% / 0.12);
+    }
+    .dashboard-kpi-lavender {
+        border-color: hsl(232 72% 78% / 0.28);
+        background: hsl(232 72% 78% / 0.11);
+    }
+    .dashboard-business-card {
+        background: hsl(var(--card));
+    }
+    .dashboard-period {
+        @apply rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground;
+    }
+    .dashboard-business-tile {
+        @apply flex items-center justify-between gap-3 rounded-xl px-3.5 py-3 text-sm;
+        border-radius: 1rem;
+        position: relative;
+        --kpi-color: #f2542d;
+    }
+    .dashboard-business-tile p {
+        @apply text-xs font-medium;
+    }
+    .dashboard-business-tile strong {
+        @apply mt-0.5 block text-lg font-semibold tracking-tight;
+    }
+    .dashboard-business-tile {
+        min-height: 5.15rem;
+    }
+    .dashboard-tile-orange {
+        background: hsl(24 72% 38%);
+        color: hsl(0 0% 100%);
+        --kpi-color: #f97316;
+    }
+    .dashboard-tile-green {
+        background: hsl(153 55% 30%);
+        color: hsl(0 0% 100%);
+        --kpi-color: #10b981;
+    }
+    .dashboard-tile-yellow {
+        background: hsl(44 78% 30%);
+        color: hsl(0 0% 100%);
+        --kpi-color: #f59e0b;
+    }
+    .dashboard-tile-lavender {
+        background: hsl(246 45% 38%);
+        color: hsl(0 0% 100%);
+        --kpi-color: #7c3aed;
+    }
+    .dashboard-circle-action {
+        @apply grid size-8 shrink-0 place-items-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground;
+    }
+    .dashboard-activity-row {
+        @apply rounded-lg px-3 transition-colors;
+        background: hsl(var(--muted) / 0.38);
+    }
+    .dashboard-activity-row:hover {
+        background: hsl(var(--muted) / 0.72);
+    }
+    .dashboard-activity-icon {
+        @apply grid size-10 shrink-0 place-items-center rounded-full;
+    }
+    .dashboard-activity-icon-0 {
+        background: hsl(25 95% 60% / 0.18);
+        color: hsl(24 75% 42%);
+    }
+    .dashboard-activity-icon-1 {
+        background: hsl(145 72% 55% / 0.18);
+        color: hsl(145 55% 34%);
+    }
+    .dashboard-activity-icon-2 {
+        background: hsl(52 96% 62% / 0.25);
+        color: hsl(45 65% 34%);
+    }
+    .dashboard-activity-icon-3 {
+        background: hsl(232 72% 78% / 0.2);
+        color: hsl(232 45% 42%);
+    }
+    .dashboard-food-thumb {
+        background: hsl(var(--muted));
+    }
+    .dashboard-food-fallback {
+        color: hsl(var(--muted-foreground));
+    }
+
+    /* Shared KPI interaction, adapted from the school dashboard: the card
+       lifts with a theme-coloured shadow and a subtle light sweep on hover. */
+    @keyframes kpi-shine {
+        from { transform: translateX(-150%) skewX(-18deg); }
+        to { transform: translateX(320%) skewX(-18deg); }
+    }
+    .kpi-card-glow {
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 24px -14px color-mix(in srgb, var(--kpi-color, #f2542d) 50%, transparent);
+        transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+    }
+    .kpi-card-glow:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 20px 36px -16px color-mix(in srgb, var(--kpi-color, #f2542d) 60%, transparent), 0 8px 16px -8px color-mix(in srgb, var(--kpi-color, #f2542d) 40%, transparent);
+    }
+    .kpi-card-label {
+        min-width: 0;
+        max-width: 100%;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+    .kpi-card-value {
+        min-width: 0;
+        max-width: 100%;
+        line-height: 1.15;
+        letter-spacing: -0.025em;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+    .kpi-card-value-compact {
+        font-size: clamp(0.95rem, 1.05vw, 1.25rem);
+    }
+    .kpi-card-value-emphasis {
+        font-size: clamp(1.05rem, 1.5vw, 1.5rem);
+    }
+    .kpi-card-support {
+        min-width: 0;
+        flex-wrap: wrap;
+    }
+    .kpi-card-support-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .kpi-card-trend {
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.2;
+    }
+    .kpi-sheen {
+        position: absolute;
+        top: -15%;
+        bottom: -15%;
+        left: 0;
+        width: 45%;
+        background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.45), transparent);
+        transform: translateX(-150%) skewX(-18deg);
+        pointer-events: none;
+    }
+    .group:hover .kpi-sheen {
+        animation: kpi-shine 0.9s ease-in-out;
+    }
+    .dark .dashboard-page {
+        background: hsl(var(--background));
+    }
+    .dark .app-shell-canvas {
+        background: hsl(222 22% 6%);
+    }
+    .dark .app-content-shell {
+        background: hsl(var(--background));
+    }
+    .dark .app-topbar {
+        background: hsl(var(--card) / 0.94);
+    }
+    .dark .page-hero,
+    .dark .dashboard-chart-card,
+    .dark .dashboard-list-card,
+    .dark .dashboard-business-card {
+        box-shadow: 0 10px 26px hsl(222 30% 3% / 0.28);
+    }
+    .dark .dashboard-period {
+        background: hsl(var(--card));
+        color: hsl(var(--muted-foreground));
+    }
+    .dark .dashboard-kpi-orange {
+        border-color: hsl(25 82% 58% / 0.28);
+        background: hsl(25 65% 20% / 0.55);
+    }
+    .dark .dashboard-kpi-green {
+        border-color: hsl(145 62% 50% / 0.28);
+        background: hsl(145 48% 17% / 0.55);
+    }
+    .dark .dashboard-kpi-yellow {
+        border-color: hsl(52 82% 58% / 0.3);
+        background: hsl(45 58% 18% / 0.55);
+    }
+    .dark .dashboard-kpi-lavender {
+        border-color: hsl(232 70% 72% / 0.28);
+        background: hsl(232 42% 20% / 0.55);
+    }
+    .dark .dashboard-activity-row {
+        background: hsl(var(--muted) / 0.62);
+    }
+    .dark .dashboard-activity-row:hover {
+        background: hsl(var(--accent));
+    }
+    .dark .dashboard-activity-icon-0 {
+        background: hsl(25 75% 28% / 0.58);
+        color: hsl(25 95% 76%);
+    }
+    .dark .dashboard-activity-icon-1 {
+        background: hsl(145 55% 23% / 0.58);
+        color: hsl(145 72% 74%);
+    }
+    .dark .dashboard-activity-icon-2 {
+        background: hsl(52 65% 24% / 0.58);
+        color: hsl(52 96% 78%);
+    }
+    .dark .dashboard-activity-icon-3 {
+        background: hsl(232 52% 27% / 0.58);
+        color: hsl(232 85% 82%);
+    }
+    .dark .dashboard-tile-orange,
+    .dark .dashboard-tile-green,
+    .dark .dashboard-tile-yellow,
+    .dark .dashboard-tile-lavender {
+        color: hsl(var(--foreground));
+    }
+    /* Buttons (shadcn) */
+    .btn {
+        @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium h-8 px-3 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
+    }
+    .btn-primary {
+        @apply btn bg-primary text-primary-foreground shadow-sm hover:bg-primary/90;
+    }
+    .btn-outline {
+        @apply btn border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground;
+    }
+    .btn-ghost {
+        @apply btn hover:bg-accent hover:text-accent-foreground;
+    }
+    .btn-destructive {
+        @apply btn bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90;
+    }
+    .btn-accent {
+        @apply btn bg-brand text-brand-foreground shadow-sm hover:bg-brand/90;
+    }
+
+    /* Surfaces */
+    .card {
+        @apply rounded-xl border bg-card text-card-foreground p-4 shadow-sm;
+    }
+
+    /* Forms */
+    .input {
+        @apply flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .label {
+        @apply mb-1 block text-xs font-medium leading-none text-foreground;
+    }
+    .field-hint {
+        @apply mt-1 text-xs text-muted-foreground;
+    }
+    .field-error {
+        @apply mt-1 text-xs text-destructive;
+    }
+
+    /* Dropdown menu item */
+    .menu-item {
+        @apply flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground;
+    }
+
+    /* Badge */
+    .badge {
+        @apply inline-flex items-center rounded-md border border-transparent bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground;
+    }
+    /* Status badge variants, mirroring inventory-pos (success / warning /
+       destructive / outline). Used for record status columns. */
+    .badge-success {
+        @apply badge border-emerald-200 bg-emerald-50 text-emerald-700;
+    }
+    .badge-warning {
+        @apply badge border-amber-200 bg-amber-50 text-amber-700;
+    }
+    .badge-danger {
+        @apply badge border-destructive/20 bg-destructive/10 text-destructive;
+    }
+    .badge-info {
+        @apply badge border-sky-200 bg-sky-50 text-sky-700;
+    }
+    .badge-outline {
+        @apply badge border-input bg-transparent text-muted-foreground;
+    }
+
+    /* Fixed status colours need a darker counterpart because their light
+       palette is intentionally more saturated than the neutral tokens. */
+    .dark .badge-success {
+        border-color: hsl(142 45% 28%);
+        background-color: hsl(142 55% 14%);
+        color: hsl(142 70% 72%);
+    }
+    .dark .badge-warning {
+        border-color: hsl(38 55% 30%);
+        background-color: hsl(38 60% 15%);
+        color: hsl(43 95% 72%);
+    }
+    .dark .badge-info {
+        border-color: hsl(199 55% 30%);
+        background-color: hsl(199 65% 15%);
+        color: hsl(199 90% 75%);
+    }
+
+    /* Tab pills for switching the content of one table (inventory-pos style). */
+    .tab {
+        @apply inline-flex items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground;
+    }
+    .tab-active {
+        @apply bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary;
+    }
+    .tab-count {
+        @apply rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground;
+    }
+    .tab-active .tab-count {
+        @apply bg-primary/15 text-primary;
+    }
+
+    /* Table (shadcn) — wrap a <table class="tbl"> in <div class="table-card"> */
+    .table-card {
+        @apply relative w-full overflow-auto rounded-2xl border border-border/70 bg-card shadow-sm;
+    }
+    .table-card-modern {
+        overflow: hidden;
+        box-shadow: 0 8px 24px hsl(222 47% 11% / 0.045);
+    }
+    /* A table whose head and foot stay put while the body scrolls. The
+       scroll container is the .table-scroll wrapper, which must have a height
+       cap for `sticky` to have anything to stick against.
+
+       Backgrounds go on the CELLS, not the rows: a sticky <tr> still lets rows
+       show through underneath it, because a row's background paints behind its
+       cells rather than over them. The shadow does the work a border cannot —
+       a border on a sticky element visibly detaches mid-scroll in WebKit. */
+    .table-scroll {
+        @apply overflow-auto;
+        scrollbar-width: thin;
+        scrollbar-color: hsl(var(--muted-foreground) / 0.34) hsl(var(--muted) / 0.18);
+        overscroll-behavior: contain;
+    }
+    .table-scroll::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+        border-radius: 9999px;
+        background: hsl(var(--muted) / 0.18);
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+        border: 2px solid transparent;
+        border-radius: 9999px;
+        background-clip: padding-box;
+        background-color: hsl(var(--muted-foreground) / 0.34);
+    }
+    .table-scroll::-webkit-scrollbar-thumb:hover {
+        background-color: hsl(var(--primary) / 0.68);
+    }
+    .tbl-sticky thead {
+        @apply sticky top-0 z-20;
+    }
+    .tbl-sticky thead :where(th) {
+        @apply bg-muted shadow-[inset_0_-1px_0_hsl(var(--border))];
+    }
+    .tbl-sticky tfoot {
+        @apply sticky bottom-0 z-20;
+    }
+    .tbl-sticky tfoot :where(td, th) {
+        @apply bg-muted shadow-[inset_0_1px_0_hsl(var(--border))];
+    }
+    .tbl {
+        @apply w-full caption-bottom text-[13px];
+    }
+    .tbl thead tr {
+        @apply border-b border-border/70 bg-muted/35;
+    }
+    /* `:where()` keeps these at the specificity of `.tbl` alone, so a utility
+       class on the cell still wins. Written as `.tbl th` the rule was (0,1,1)
+       and silently beat `text-right`/`text-center` (0,1,0) — every numeric
+       column ended up with a left-aligned header sitting over right-aligned
+       figures, which is the "th and td don't line up" everyone could see. */
+    .tbl :where(th) {
+        @apply h-11 px-4 text-left align-middle;
+    }
+    /* One header text style for every table (CAT-015): same case, weight,
+       size and spacing whether a column is sortable or not. A sort button
+       takes the header's type instead of its own, so the two never drift. */
+    .tbl :where(th) {
+        @apply text-[11px] font-semibold normal-case tracking-[0.08em] text-muted-foreground;
+    }
+    .tbl :where(th) > button {
+        font: inherit;
+        letter-spacing: inherit;
+        text-transform: inherit;
+    }
+    .tbl :where(td) {
+        @apply px-4 py-3 align-middle;
+    }
+    /* Headers and cells must share the same horizontal padding or the columns
+       cannot line up; keep these two in step if either is ever changed. */
+    .tbl tbody tr {
+        @apply border-b border-border/60 transition-colors;
+    }
+    .tbl-modern tbody tr:nth-child(odd) > td {
+        background: hsl(var(--muted) / 0.28);
+    }
+    .tbl-modern tbody tr:hover > td,
+    .tbl-modern tbody tr:focus-within > td {
+        background: hsl(var(--primary) / 0.065);
+    }
+    .tbl-modern tbody tr.tbl-row-current > td {
+        background: hsl(var(--primary) / 0.08);
+    }
+    .tbl-modern tbody tr > td.tbl-full-row {
+        background: transparent;
+    }
+    .tbl-modern tbody tr > td:first-child {
+        border-left: 2px solid transparent;
+    }
+    .tbl-modern tbody tr:hover > td:first-child,
+    .tbl-modern tbody tr:focus-within > td:first-child {
+        border-left-color: hsl(var(--primary) / 0.7);
+    }
+    .tbl tbody tr:last-child {
+        @apply border-0;
+    }
+    .tbl-modern tbody tr:last-child > td:first-child {
+        border-bottom-left-radius: 0.75rem;
+    }
+    .tbl-modern tbody tr:last-child > td:last-child {
+        border-bottom-right-radius: 0.75rem;
+    }
+    .tbl-modern .col-actions {
+        @apply w-16 whitespace-nowrap;
+    }
+    .table-pagination {
+        @apply border-border/70 bg-muted/15;
+    }
+    /* Totals row. .tbl-sticky repaints these cells when the foot is pinned;
+       this is what a plain, unpinned table gets. */
+    .tbl tfoot {
+        @apply border-t bg-muted/50 font-medium;
+    }
+}
+
+[data-sonner-toaster][data-x-position='right'] {
+    right: 1.25rem !important;
+    --width: 360px !important;
+    --gap: 8px !important;
+}
+
+[data-sonner-toaster][data-y-position='top'] {
+    top: 1.25rem !important;
+}
+
+[data-sonner-toast] {
+    display: flex !important;
+    width: 100% !important;
+    min-height: 56px !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    align-items: center !important;
+    gap: 10px !important;
+    border: 1px solid hsl(var(--border)) !important;
+    border-radius: 12px !important;
+    background: hsl(var(--card)) !important;
+    color: hsl(var(--foreground)) !important;
+    padding: 11px 14px !important;
+    box-shadow: 0 10px 28px rgb(15 23 42 / 0.12), 0 2px 6px rgb(15 23 42 / 0.05) !important;
+}
+
+[data-sonner-toast][data-expanded='false'][data-front='false'] > * {
+    opacity: 0 !important;
+}
+
+[data-sonner-toast]::before {
+    display: none !important;
+}
+
+[data-sonner-toast] [data-icon] {
+    display: grid !important;
+    flex: 0 0 30px !important;
+    width: 30px !important;
+    height: 30px !important;
+    place-items: center !important;
+    margin: 0 !important;
+    border-radius: 9px !important;
+}
+
+[data-sonner-toast] [data-content] {
+    display: flex !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+}
+
+[data-sonner-toast] [data-title] {
+    color: hsl(var(--foreground)) !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    line-height: 1.35 !important;
+}
+
+[data-sonner-toast] [data-description] {
+    color: hsl(var(--muted-foreground)) !important;
+    font-size: 0.76rem !important;
+    line-height: 1.35 !important;
+}
+
+/* The toasts are unstyled, so sonner leaves the close button unpositioned:
+   it sits at the end of the row as an ordinary flex item. */
+[data-sonner-toast] [data-close-button] {
+    position: static !important;
+    order: 1 !important;
+    display: grid !important;
+    flex: 0 0 24px !important;
+    place-items: center !important;
+    align-self: flex-start !important;
+    width: 24px !important;
+    height: 24px !important;
+    padding: 0 !important;
+    cursor: pointer !important;
+    transform: none !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    color: hsl(var(--muted-foreground)) !important;
+    opacity: 0.7 !important;
+    transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease !important;
+}
+
+[data-sonner-toast] [data-close-button]:hover {
+    background: rgb(15 23 42 / 0.08) !important;
+    color: currentColor !important;
+    opacity: 1 !important;
+}
+
+[data-sonner-toast] [data-close-button] svg {
+    width: 14px !important;
+    height: 14px !important;
+}
+
+/* Tinted toasts: the X takes the toast's own text colour. */
+[data-sonner-toast][data-type] [data-close-button] {
+    color: currentColor !important;
+}
+
+[data-sonner-toast][data-type='success'] {
+    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
+    border-color: #6ee7b7 !important;
+    color: #065f46 !important;
+    box-shadow: 0 10px 26px rgb(16 185 129 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06) !important;
+}
+
+[data-sonner-toast][data-type='success'] [data-icon] {
+    background: #10b981 !important;
+    color: #ffffff !important;
+}
+
+[data-sonner-toast][data-type='error'] {
+    background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%) !important;
+    border-color: #fda4af !important;
+    color: #9f1239 !important;
+    box-shadow: 0 10px 26px rgb(244 63 94 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06) !important;
+}
+
+[data-sonner-toast][data-type='error'] [data-icon] {
+    background: #f43f5e !important;
+    color: #ffffff !important;
+}
+
+[data-sonner-toast][data-type='warning'] {
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+    border-color: #fcd34d !important;
+    color: #92400e !important;
+    box-shadow: 0 10px 26px rgb(245 158 11 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06) !important;
+}
+
+[data-sonner-toast][data-type='warning'] [data-icon] {
+    background: #f59e0b !important;
+    color: #ffffff !important;
+}
+
+[data-sonner-toast][data-type='info'] {
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+    border-color: #93c5fd !important;
+    color: #1e40af !important;
+    box-shadow: 0 10px 26px rgb(59 130 246 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06) !important;
+}
+
+[data-sonner-toast][data-type='info'] [data-icon] {
+    background: #3b82f6 !important;
+    color: #ffffff !important;
+}
+
+[data-sonner-toast][data-type] [data-title],
+[data-sonner-toast][data-type] [data-description] {
+    color: currentColor !important;
+}
+
+html.dark [data-sonner-toast] {
+    background: hsl(var(--card)) !important;
+    border-color: hsl(var(--border)) !important;
+    color: hsl(var(--foreground)) !important;
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2) !important;
+}
+
+html.dark [data-sonner-toast][data-type='success'] {
+    background: linear-gradient(135deg, hsl(142 45% 14%), hsl(142 50% 18%)) !important;
+    border-color: hsl(142 45% 30%) !important;
+    color: hsl(142 70% 78%) !important;
+}
+
+html.dark [data-sonner-toast][data-type='error'] {
+    background: linear-gradient(135deg, hsl(0 45% 15%), hsl(0 48% 19%)) !important;
+    border-color: hsl(0 55% 35%) !important;
+    color: hsl(0 85% 82%) !important;
+}
+
+html.dark [data-sonner-toast][data-type='warning'] {
+    background: linear-gradient(135deg, hsl(38 50% 15%), hsl(38 55% 19%)) !important;
+    border-color: hsl(38 55% 35%) !important;
+    color: hsl(43 95% 80%) !important;
+}
+
+html.dark [data-sonner-toast][data-type='info'] {
+    background: linear-gradient(135deg, hsl(214 50% 15%), hsl(214 55% 19%)) !important;
+    border-color: hsl(214 60% 35%) !important;
+    color: hsl(214 95% 82%) !important;
+}
+
+@media (max-width: 640px) {
+    [data-sonner-toaster][data-x-position='right'] {
+        right: 0.75rem !important;
+        left: 0.75rem !important;
+    }
+
+    [data-sonner-toast] {
+        width: 100% !important;
+    }
+}
+
+@layer components {
+    /* Phones: tables and cards lose some padding so more of a row fits across
+       a 360px screen; the .table-card wrapper already scrolls sideways for the
+       rest. Inside the components layer so a utility on the element still wins. */
+    @media (max-width: 640px) {
+        .tbl :where(th) {
+            @apply h-8 px-2.5 text-xs;
+        }
+        .tbl :where(td) {
+            @apply px-2 py-1.5;
+        }
+        /* Keep a cell on one line: a date or a sum broken over two rows is
+           harder to read than a sideways scroll of the whole table. */
+        .tbl :where(th, td) {
+            @apply whitespace-nowrap;
+        }
+        .card {
+            @apply p-3;
+        }
+    }
+}
+
+.dark .bg-emerald-50,
+.dark .bg-emerald-50\/30,
+.dark .bg-emerald-50\/40,
+.dark .bg-emerald-50\/50,
+.dark .bg-emerald-50\/60,
+.dark .bg-emerald-50\/70,
+.dark .bg-emerald-50\/80,
+.dark .bg-emerald-100,
+.dark .bg-emerald-100\/30,
+.dark .bg-emerald-100\/40,
+.dark .bg-emerald-100\/50,
+.dark .bg-emerald-100\/60,
+.dark .bg-emerald-100\/70,
+.dark .bg-emerald-100\/80 {
+    background-color: hsl(152 55% 15% / 0.85);
+}
+.dark .border-emerald-100,
+.dark .border-emerald-200,
+.dark .border-emerald-300 {
+    border-color: hsl(152 40% 30%);
+}
+.dark .text-emerald-700,
+.dark .text-emerald-800,
+.dark .text-emerald-900 {
+    color: hsl(152 85% 75%);
+}
+.dark .bg-green-50,
+.dark .bg-green-50\/30,
+.dark .bg-green-50\/40,
+.dark .bg-green-50\/50,
+.dark .bg-green-50\/60,
+.dark .bg-green-50\/70,
+.dark .bg-green-50\/80,
+.dark .bg-green-100,
+.dark .bg-green-100\/30,
+.dark .bg-green-100\/40,
+.dark .bg-green-100\/50,
+.dark .bg-green-100\/60,
+.dark .bg-green-100\/70,
+.dark .bg-green-100\/80 {
+    background-color: hsl(142 55% 15% / 0.85);
+}
+.dark .border-green-100,
+.dark .border-green-200,
+.dark .border-green-300 {
+    border-color: hsl(142 40% 30%);
+}
+.dark .text-green-700,
+.dark .text-green-800,
+.dark .text-green-900 {
+    color: hsl(142 85% 75%);
+}
+.dark .bg-amber-50,
+.dark .bg-amber-50\/30,
+.dark .bg-amber-50\/40,
+.dark .bg-amber-50\/50,
+.dark .bg-amber-50\/60,
+.dark .bg-amber-50\/70,
+.dark .bg-amber-50\/80,
+.dark .bg-amber-100,
+.dark .bg-amber-100\/30,
+.dark .bg-amber-100\/40,
+.dark .bg-amber-100\/50,
+.dark .bg-amber-100\/60,
+.dark .bg-amber-100\/70,
+.dark .bg-amber-100\/80 {
+    background-color: hsl(38 60% 15% / 0.85);
+}
+.dark .border-amber-100,
+.dark .border-amber-200,
+.dark .border-amber-300 {
+    border-color: hsl(38 45% 30%);
+}
+.dark .text-amber-700,
+.dark .text-amber-800,
+.dark .text-amber-900 {
+    color: hsl(38 85% 75%);
+}
+.dark .bg-yellow-50,
+.dark .bg-yellow-50\/30,
+.dark .bg-yellow-50\/40,
+.dark .bg-yellow-50\/50,
+.dark .bg-yellow-50\/60,
+.dark .bg-yellow-50\/70,
+.dark .bg-yellow-50\/80,
+.dark .bg-yellow-100,
+.dark .bg-yellow-100\/30,
+.dark .bg-yellow-100\/40,
+.dark .bg-yellow-100\/50,
+.dark .bg-yellow-100\/60,
+.dark .bg-yellow-100\/70,
+.dark .bg-yellow-100\/80 {
+    background-color: hsl(48 60% 15% / 0.85);
+}
+.dark .border-yellow-100,
+.dark .border-yellow-200,
+.dark .border-yellow-300 {
+    border-color: hsl(48 45% 30%);
+}
+.dark .text-yellow-700,
+.dark .text-yellow-800,
+.dark .text-yellow-900 {
+    color: hsl(48 85% 75%);
+}
+.dark .bg-sky-50,
+.dark .bg-sky-50\/30,
+.dark .bg-sky-50\/40,
+.dark .bg-sky-50\/50,
+.dark .bg-sky-50\/60,
+.dark .bg-sky-50\/70,
+.dark .bg-sky-50\/80,
+.dark .bg-sky-100,
+.dark .bg-sky-100\/30,
+.dark .bg-sky-100\/40,
+.dark .bg-sky-100\/50,
+.dark .bg-sky-100\/60,
+.dark .bg-sky-100\/70,
+.dark .bg-sky-100\/80 {
+    background-color: hsl(199 65% 15% / 0.85);
+}
+.dark .border-sky-100,
+.dark .border-sky-200,
+.dark .border-sky-300 {
+    border-color: hsl(199 50% 30%);
+}
+.dark .text-sky-700,
+.dark .text-sky-800,
+.dark .text-sky-900 {
+    color: hsl(199 85% 75%);
+}
+.dark .bg-blue-50,
+.dark .bg-blue-50\/30,
+.dark .bg-blue-50\/40,
+.dark .bg-blue-50\/50,
+.dark .bg-blue-50\/60,
+.dark .bg-blue-50\/70,
+.dark .bg-blue-50\/80,
+.dark .bg-blue-100,
+.dark .bg-blue-100\/30,
+.dark .bg-blue-100\/40,
+.dark .bg-blue-100\/50,
+.dark .bg-blue-100\/60,
+.dark .bg-blue-100\/70,
+.dark .bg-blue-100\/80 {
+    background-color: hsl(217 55% 15% / 0.85);
+}
+.dark .border-blue-100,
+.dark .border-blue-200,
+.dark .border-blue-300 {
+    border-color: hsl(217 40% 30%);
+}
+.dark .text-blue-700,
+.dark .text-blue-800,
+.dark .text-blue-900 {
+    color: hsl(217 85% 75%);
+}
+.dark .bg-rose-50,
+.dark .bg-rose-50\/30,
+.dark .bg-rose-50\/40,
+.dark .bg-rose-50\/50,
+.dark .bg-rose-50\/60,
+.dark .bg-rose-50\/70,
+.dark .bg-rose-50\/80,
+.dark .bg-rose-100,
+.dark .bg-rose-100\/30,
+.dark .bg-rose-100\/40,
+.dark .bg-rose-100\/50,
+.dark .bg-rose-100\/60,
+.dark .bg-rose-100\/70,
+.dark .bg-rose-100\/80 {
+    background-color: hsl(350 55% 15% / 0.85);
+}
+.dark .border-rose-100,
+.dark .border-rose-200,
+.dark .border-rose-300 {
+    border-color: hsl(350 40% 30%);
+}
+.dark .text-rose-700,
+.dark .text-rose-800,
+.dark .text-rose-900 {
+    color: hsl(350 85% 75%);
+}
+.dark .bg-red-50,
+.dark .bg-red-50\/30,
+.dark .bg-red-50\/40,
+.dark .bg-red-50\/50,
+.dark .bg-red-50\/60,
+.dark .bg-red-50\/70,
+.dark .bg-red-50\/80,
+.dark .bg-red-100,
+.dark .bg-red-100\/30,
+.dark .bg-red-100\/40,
+.dark .bg-red-100\/50,
+.dark .bg-red-100\/60,
+.dark .bg-red-100\/70,
+.dark .bg-red-100\/80 {
+    background-color: hsl(0 55% 15% / 0.85);
+}
+.dark .border-red-100,
+.dark .border-red-200,
+.dark .border-red-300 {
+    border-color: hsl(0 40% 30%);
+}
+.dark .text-red-700,
+.dark .text-red-800,
+.dark .text-red-900 {
+    color: hsl(0 85% 75%);
+}
+.dark .bg-violet-50,
+.dark .bg-violet-50\/30,
+.dark .bg-violet-50\/40,
+.dark .bg-violet-50\/50,
+.dark .bg-violet-50\/60,
+.dark .bg-violet-50\/70,
+.dark .bg-violet-50\/80,
+.dark .bg-violet-100,
+.dark .bg-violet-100\/30,
+.dark .bg-violet-100\/40,
+.dark .bg-violet-100\/50,
+.dark .bg-violet-100\/60,
+.dark .bg-violet-100\/70,
+.dark .bg-violet-100\/80 {
+    background-color: hsl(262 45% 15% / 0.85);
+}
+.dark .border-violet-100,
+.dark .border-violet-200,
+.dark .border-violet-300 {
+    border-color: hsl(262 30% 30%);
+}
+.dark .text-violet-700,
+.dark .text-violet-800,
+.dark .text-violet-900 {
+    color: hsl(262 85% 75%);
+}
+.dark .bg-indigo-50,
+.dark .bg-indigo-50\/30,
+.dark .bg-indigo-50\/40,
+.dark .bg-indigo-50\/50,
+.dark .bg-indigo-50\/60,
+.dark .bg-indigo-50\/70,
+.dark .bg-indigo-50\/80,
+.dark .bg-indigo-100,
+.dark .bg-indigo-100\/30,
+.dark .bg-indigo-100\/40,
+.dark .bg-indigo-100\/50,
+.dark .bg-indigo-100\/60,
+.dark .bg-indigo-100\/70,
+.dark .bg-indigo-100\/80 {
+    background-color: hsl(234 45% 15% / 0.85);
+}
+.dark .border-indigo-100,
+.dark .border-indigo-200,
+.dark .border-indigo-300 {
+    border-color: hsl(234 30% 30%);
+}
+.dark .text-indigo-700,
+.dark .text-indigo-800,
+.dark .text-indigo-900 {
+    color: hsl(234 85% 75%);
+}
+.dark .bg-orange-50,
+.dark .bg-orange-50\/30,
+.dark .bg-orange-50\/40,
+.dark .bg-orange-50\/50,
+.dark .bg-orange-50\/60,
+.dark .bg-orange-50\/70,
+.dark .bg-orange-50\/80,
+.dark .bg-orange-100,
+.dark .bg-orange-100\/30,
+.dark .bg-orange-100\/40,
+.dark .bg-orange-100\/50,
+.dark .bg-orange-100\/60,
+.dark .bg-orange-100\/70,
+.dark .bg-orange-100\/80 {
+    background-color: hsl(25 60% 15% / 0.85);
+}
+.dark .border-orange-100,
+.dark .border-orange-200,
+.dark .border-orange-300 {
+    border-color: hsl(25 45% 30%);
+}
+.dark .text-orange-700,
+.dark .text-orange-800,
+.dark .text-orange-900 {
+    color: hsl(25 85% 75%);
+}
+@media (max-width: 640px) {
+    .tbl .col-actions {
+        position: sticky;
+        right: 0;
+        z-index: 1;
+        background-color: hsl(var(--card));
+        box-shadow: -8px 0 8px -8px rgb(0 0 0 / 0.25);
+    }
+}

@@ -1,0 +1,398 @@
+/* Shared paper styles for printed reports. Mirrors resources/views/reports/pdf/base.blade.php. */
+.report-print-header {
+    color: #43505f;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9px;
+    line-height: 1.25;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.report-print-brand {
+    padding: 0 0 3mm;
+    border-bottom: 1px dashed #333333;
+    text-align: center;
+    break-inside: avoid;
+}
+
+.report-print-logo {
+    display: block;
+    width: 18mm;
+    height: 18mm;
+    margin: 0 auto 1mm;
+    object-fit: contain;
+}
+
+.report-print-brand h1 {
+    margin: 0;
+    color: var(--rp-primary, #F2542D);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: .8px;
+    line-height: 1.05;
+    text-transform: uppercase;
+}
+
+.report-print-brand p {
+    margin: 1mm 0 0;
+    color: #64748b;
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.report-print-title-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8mm;
+    padding: 3mm 0 2mm;
+    border-bottom: 1px dashed #333333;
+    break-inside: avoid;
+}
+
+.report-print-title-row h2 {
+    margin: 0;
+    color: #43505f;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: .2px;
+    text-transform: uppercase;
+}
+
+.report-print-title-row p {
+    max-width: 135mm;
+    margin: 1mm 0 0;
+    color: #64748b;
+    font-size: 8px;
+}
+
+.report-print-kicker {
+    padding-bottom: .5mm;
+    color: #64748b;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.report-print-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 2mm 0;
+    border-bottom: 1px dashed #333333;
+    break-inside: avoid;
+}
+
+.report-print-filter-grid div {
+    min-width: 0;
+    padding-right: 4mm;
+    text-align: left;
+}
+
+.report-print-filter-grid div:last-child {
+    padding-right: 0;
+}
+
+.report-print-filter-grid span {
+    margin-right: 3mm;
+    color: #64748b;
+}
+
+.report-print-filter-grid strong {
+    overflow-wrap: anywhere;
+    color: #43505f;
+    font-weight: 700;
+}
+/*
+ * The heavy display face, shared with resources/views/reports/pdf/base.blade.php.
+ * Weight 800 would print as Arial Black, which the server PDF cannot use, so
+ * both use the bundled Archivo Black (resources/fonts, SIL OFL) instead.
+ */
+@font-face {
+    font-family: 'Report Heavy';
+    font-style: normal;
+    font-weight: 400;
+    font-display: block;
+    src: url('../../../fonts/ArchivoBlack-Regular.ttf') format('truetype');
+}
+
+.report-print-brand h1,
+.report-print-title-row h2,
+.report-print-kicker,
+.report-print-section-title h3,
+.report-print-summary-item strong,
+.report-print-table th,
+.report-print-table .report-print-total-row td {
+    font-family: 'Report Heavy', Arial, Helvetica, sans-serif !important;
+    font-weight: 400 !important;
+}
+
+/*
+ * Paper colours are fixed (printed pages ignore dark mode); only the brand
+ * colour comes from the Appearance settings via the --rp-* variables that
+ * lib/printTheme.js sets on the print root.
+ */
+.report-print-body {
+    color: #43505f;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9px;
+    line-height: 1.25;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+/*
+ * KPI boxes share the row: the column count is set inline from the number of
+ * cards (up to five). Borders sit on the boxes so any count lines up.
+ */
+.report-print-summary {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    margin: 3mm 0;
+    border-top: 1px solid #e2e8f0;
+    border-left: 1px solid #e2e8f0;
+    background: #f8fafc;
+    break-inside: avoid;
+}
+
+.report-print-summary-item {
+    min-width: 0;
+    padding: 1.8mm 2mm;
+    border-right: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.report-print-summary-item span,
+.report-print-summary-item strong,
+.report-print-summary-item small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+/* Amounts only break at spaces, never inside "Rs 1,234,567.00". */
+.report-print-summary-item strong {
+    overflow-wrap: normal;
+}
+
+.report-print-summary-item strong.is-sm {
+    font-size: 9px !important;
+}
+
+.report-print-summary-item strong.is-xs {
+    font-size: 7.5px !important;
+}
+
+.report-print-summary-item span {
+    color: #64748b;
+    font-size: 7px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.report-print-summary-item strong {
+    margin-top: .7mm;
+    color: #43505f;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.report-print-summary-item small {
+    margin-top: .4mm;
+    color: #64748b;
+    font-size: 7px;
+}
+
+.report-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    page-break-inside: auto;
+}
+
+.report-print-table thead {
+    display: table-header-group;
+}
+
+.report-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+/* Every cell, numbers included, starts from the left edge. */
+.report-print-table th,
+.report-print-table td {
+    padding: 1.25mm 1.2mm;
+    border: 1px solid #e2e8f0;
+    color: #43505f;
+    overflow-wrap: anywhere;
+    text-align: left;
+    vertical-align: top;
+}
+
+.report-print-table th {
+    background: var(--rp-primary, #F2542D);
+    color: var(--rp-primary-foreground, #FFFFFF);
+    font-size: 8px;
+    font-weight: 700;
+}
+
+.report-print-table td {
+    background: #ffffff;
+    font-size: 8px;
+}
+
+.report-print-table tbody tr:nth-child(even) td {
+    background: #f1f5f9;
+}
+
+.report-print-table tbody tr:nth-child(odd) td.report-print-primary-column {
+    background: var(--rp-primary-lighter, #FEF6F5);
+}
+
+.report-print-table tbody tr:nth-child(even) td.report-print-primary-column {
+    background: var(--rp-primary-light, #FDEAE6);
+}
+
+.report-print-table .report-print-number {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.report-print-table th.report-print-primary-column,
+.report-print-table td.report-print-primary-column {
+    font-weight: 700;
+}
+
+.report-print-table .report-print-empty {
+    padding: 8mm 2mm;
+    color: #64748b;
+    text-align: center;
+}
+
+.report-print-table .report-print-total-row td {
+    background: var(--rp-primary-light, #FDEAE6);
+    border-color: var(--rp-primary, #F2542D);
+    color: #43505f;
+    font-weight: 700;
+}
+
+
+/* ---- Generic report document (ReportPrintDocument.vue) ---------------- */
+
+.report-print-root {
+    display: none;
+}
+
+.report-print-root .report-print-document {
+    margin-top: 5mm;
+}
+
+.report-print-root .report-print-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4mm;
+    margin: 0 0 1.5mm;
+    padding: 1.5mm 2mm;
+    border-left: 3px solid var(--rp-primary, #F2542D);
+    background: var(--rp-primary-lighter, #FEF6F5);
+    break-after: avoid;
+}
+
+.report-print-root .report-print-section-title h3,
+.report-print-root .report-print-section-title span {
+    margin: 0;
+}
+
+.report-print-root .report-print-section-title h3 {
+    color: #111111;
+    font-size: 10px;
+    text-transform: uppercase;
+}
+
+.report-print-root .report-print-section-title span {
+    color: #64748b;
+    font-size: 7px;
+}
+
+.report-print-table td {
+    white-space: pre-line;
+}
+
+.report-print-table .report-print-number {
+    white-space: pre;
+}
+
+.report-print-table .report-print-group-row td {
+    background: #e2e8f0 !important;
+    color: #111111;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.report-print-table .report-print-note-row td {
+    padding: 4mm 2mm;
+    background: #ffffff !important;
+    color: #64748b;
+    text-align: center;
+}
+
+.report-print-table .report-print-grand-row td {
+    background: var(--rp-primary, #F2542D) !important;
+    border-color: var(--rp-primary, #F2542D);
+    color: var(--rp-primary-foreground, #FFFFFF);
+}
+
+.report-print-table .report-print-grand-row td,
+.report-print-table .report-print-total-row td {
+    font-family: 'Report Heavy', Arial, Helvetica, sans-serif !important;
+    font-weight: 400 !important;
+}
+
+.report-print-table .report-print-total-row td {
+    background: var(--rp-primary-light, #FDEAE6) !important;
+}
+
+/*
+ * While a generic report prints, <html> carries .report-printing: the app is
+ * hidden and only the teleported print document is laid out.
+ */
+@media print {
+    html.report-printing,
+    html.report-printing body {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+    }
+
+    html.report-printing #app {
+        display: none !important;
+    }
+
+    html.report-printing .report-print-root {
+        display: block !important;
+        width: 100%;
+        background: #ffffff;
+        color: #43505f;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 9px;
+        line-height: 1.25;
+    }
+
+    @page {
+        size: A4 portrait;
+        margin: 11mm 10mm 12mm;
+
+        @bottom-right {
+            content: 'Page ' counter(page) ' of ' counter(pages);
+            color: #64748b;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 7px;
+            vertical-align: bottom;
+            padding-bottom: 4mm;
+        }
+    }
+}

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+        <env name="CACHE_STORE" value="array"/>
+        <!-- SEC-004: tests never trip the API rate limit, whatever .env says. -->
+        <env name="API_RATE_LIMIT_PER_IP" value="100000" force="true"/>
+        <env name="API_RATE_LIMIT_PER_USER" value="100000" force="true"/>
+        <!-- A database of its own. RefreshDatabase migrates fresh on the
+             connection it is given, so without this the test run silently
+             wipes whatever the developer was working with. Stays on MySQL
+             rather than sqlite because the schema relies on MySQL behaviour
+             (identifier lengths, index limits) that sqlite would not catch.
+             force="true" is load-bearing: PHPUnit leaves an env var alone when
+             it is already set on the machine (here DB_DATABASE points at the
+             real dev database), and only force makes this override apply. -->
+        <env name="DB_DATABASE" value="restaurant_system_test" force="true"/>
+        <!-- force alone is not enough here: PHPUnit only writes <env> into
+             $_ENV/putenv, but a machine-level variable also sits in $_SERVER,
+             which Laravel's env() consults first. Mirror it as a <server>
+             variable too, or the test suite silently migrates the dev
+             database again. -->
+        <server name="DB_DATABASE" value="restaurant_system_test"/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="PULSE_ENABLED" value="false"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="QUEUE_CONNECTION" value="sync"/>
+        <env name="BROADCAST_CONNECTION" value="null" force="true"/>
+        <server name="BROADCAST_CONNECTION" value="null"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="TELESCOPE_ENABLED" value="false"/>
+    </php>
+</phpunit>

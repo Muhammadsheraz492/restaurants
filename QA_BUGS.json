@@ -1,0 +1,2146 @@
+[
+  {
+    "id": "BUG-001",
+    "title": "Tenant isolation fails on id-based routes",
+    "severity": "critical",
+    "module": "multi-tenancy",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-001",
+    "steps": [],
+    "expected": "404 for every record owned by another tenant; nothing in tenant 2 changes.",
+    "actual": "tenant 2 records were returned and updated from tenant 1. This included staff login records, so the defect reaches as far as compromising another restaurant's user accounts. Only QA-created tenant 2 test rows were touched.",
+    "affected_files": [
+      "bootstrap/app.php",
+      "app/Models/Scopes/TenantScope.php",
+      "app/Http/Middleware/EnsureTenantActive.php"
+    ],
+    "suggested_fix": "Run tenant resolution before route-model binding; fail-closed scope; cross-tenant 404 test.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Tenant context resolved before route-model binding (middleware priority in bootstrap/app.php); regression test added.",
+    "fix_files": [
+      "bootstrap/app.php",
+      "tests/Feature/TenantIsolationTest.php"
+    ]
+  },
+  {
+    "id": "BUG-002",
+    "title": "Double/concurrent Pay records sale twice and deducts stock three times",
+    "severity": "critical",
+    "module": "pos",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-002",
+    "steps": [
+      "Submit the pay request 5 times in parallel (what a double-click or a network retry does).",
+      "Query payments, invoices, journal_entries, stock_movements for the order."
+    ],
+    "expected": "one payment, one invoice, one journal entry, stock deducted once (100 g beef, 1 bun, 20 ml sauce); the other requests get 409/422.",
+    "actual": "order a2d0a877-49d1-404d-9dc5-79880268ab3a (#1047) → responses [500, 500, 200, 200, 422]. payments: 2 rows, Rs 2,320 total for a Rs 1,160 bill. invoices: ids 43 and 44, both numbered INV-000043. journal_entries: two sales entries, JE-WXHXL5XTSM (debits 116,250 paisa) and JE-XRRZTYFOWX (116,750). stock_movements: 9 rows totalling −363 g/pc/ml instead of −121 (three deductions). Two requests failed with SQLSTATE[40001] Deadlock (HTTP 500 with a stack trace).",
+    "affected_files": [
+      "app/Services/CheckoutService.php",
+      "app/Listeners/DeductStockForOrder.php",
+      "app/Http/Middleware/Idempotency.php"
+    ],
+    "suggested_fix": "Row lock + status re-check in transaction; unique invoice indexes; idempotency keys.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Order row lock during payment; locked stock-deduction check; idempotency middleware + Idempotency-Key from the till; offline queue re-pays the existing order; unique invoices(order_id).",
+    "fix_files": [
+      "app/Services/CheckoutService.php",
+      "app/Listeners/DeductStockForOrder.php",
+      "routes/api.php",
+      "resources/js/pages/pos/Register.vue",
+      "resources/js/lib/offline.js",
+      "database/migrations/2026_10_01_000000_add_unique_order_to_invoices.php",
+      "tests/Feature/CheckoutDoublePayTest.php"
+    ]
+  },
+  {
+    "id": "BUG-003",
+    "title": "Split-bill payments create no payment/drawer/revenue; shares exclude tax",
+    "severity": "critical",
+    "module": "tables",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-003",
+    "steps": [
+      "Split evenly between 2 people.",
+      "Press Pay on Guest 1 and on Guest 2.",
+      "Look at the order: Rs 560 is still due; pay it with cash.",
+      "Check payments and the journal."
+    ],
+    "expected": "each share Rs 2,030 (covers tax). Each share payment creates a payments row with a method and goes into the drawer. The journal credits Food Sales Rs 3,500 and Output tax Rs 560.",
+    "actual": "Shares were Rs 1,750 each (payable: 350000 vs order_total: 406000). Paying a share created no payment row; the order only shows amount_paid derived from splits. The remaining Rs 560 had to be paid separately. Journal JE-BATVH1KB66 holds only Dr Petty Cash 560 / Cr Output Sales Tax 560 (+ COGS 830). Food Sales Rs 3,500 was never credited. Payment reports and tender reconciliation show only Rs 560.",
+    "affected_files": [
+      "app/Services/OrderSplitService.php",
+      "app/Http/Controllers/Api/V1/Tables/OrderSplitController.php",
+      "app/Services/CheckoutService.php"
+    ],
+    "suggested_fix": "Split from full total; pay splits through CheckoutService.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Shares allocated from the full bill incl. tax/fee; share payments go through CheckoutService::paySplit with real tenders (payments.order_split_id); sale posted once with all tenders when the last share is paid; drawer counts share cash; part-paid bills locked against edit/discount/re-split/void.",
+    "fix_files": [
+      "app/Services/CheckoutService.php",
+      "app/Services/OrderSplitService.php",
+      "app/Services/BillCalculator.php",
+      "app/Http/Controllers/Api/V1/Tables/OrderSplitController.php",
+      "app/Http/Controllers/Api/V1/Ordering/CheckoutController.php",
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Services/OrderService.php",
+      "app/Services/RegisterSessionService.php",
+      "app/Models/Payment.php",
+      "routes/api.php",
+      "database/migrations/2026_10_02_000000_add_order_split_to_payments.php",
+      "tests/Feature/SplitBillPaymentTest.php"
+    ]
+  },
+  {
+    "id": "BUG-004",
+    "title": "Payroll mark-paid can post salaries twice",
+    "severity": "critical",
+    "module": "payroll",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-004",
+    "steps": [
+      "submit Mark paid twice in parallel (double-click)."
+    ],
+    "expected": "one payment entry; the second request is refused (\"already paid\").",
+    "actual": "both returned 200. Two journal entries were posted, JE-LHTS48ZEO4 and JE-EL1MOYH4WN, each Dr Salaries & Wages 75,200 / Cr Advance to Employee 5,000 / Cr Cash in Hand 70,200.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Hr/PayrollController.php",
+      "app/Services/PayrollService.php"
+    ],
+    "suggested_fix": "Lock run, require approved status, idempotency.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Payroll run locked and status re-checked inside a transaction in markPaid and approve; idempotency middleware on both routes.",
+    "fix_files": [
+      "app/Services/PayrollService.php",
+      "routes/api.php"
+    ]
+  },
+  {
+    "id": "BUG-005",
+    "title": "Duplicate order and invoice numbers under concurrency",
+    "severity": "high",
+    "module": "pos",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-005",
+    "steps": [
+      "Create 3 orders in parallel (POST /orders, as 3 terminals or a double-click would).",
+      "Query orders grouped by order_number having count > 1."
+    ],
+    "expected": "unique sequential numbers per tenant.",
+    "actual": "all 3 orders got #1048. INV-000043 exists twice (from BUG-002). SHOW INDEX shows no unique index on orders(tenant_id, order_number) or invoices(tenant_id, invoice_number), although the docblock of OrderNumberService says those indexes are \"the real guard against races\".",
+    "affected_files": [
+      "app/Services/OrderNumberService.php"
+    ],
+    "suggested_fix": "Unique indexes and locked per-tenant counter.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Per-tenant cache lock (inventory-pos approach) held until the numbered row is committed, for order, invoice and all document numbers (EXP, CRCT, GRN, PAY, PO, PRTN, CNT, SPAY, WST, ADV/LOAN). No migration.",
+    "fix_files": [
+      "app/Services/OrderNumberService.php",
+      "app/Services/DocumentNumberService.php",
+      "app/Services/OrderService.php",
+      "app/Services/CheckoutService.php",
+      "app/Services/AdvanceService.php",
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php",
+      "app/Services/CustomerAccountService.php",
+      "app/Services/GoodsReceiptService.php",
+      "app/Services/PayrollService.php",
+      "app/Services/PurchaseOrderService.php",
+      "app/Services/PurchaseReturnService.php",
+      "app/Services/StockCountService.php",
+      "app/Services/SupplierPaymentService.php",
+      "app/Services/WastageService.php"
+    ]
+  },
+  {
+    "id": "BUG-006",
+    "title": "Cashier can discount via line_discount without permission",
+    "severity": "high",
+    "module": "pos",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-006",
+    "steps": [
+      "As cashier, request an order discount → 403 (correct).",
+      "As cashier, save the cart with one QA Burger line carrying line_discount equal to the line price (100000 paisa)."
+    ],
+    "expected": "a line discount needs the same permission/approval as an order discount, and is capped at the line value.",
+    "actual": "accepted (200); subtotal 0, tax 0, total Rs 0.00. No approval record is written.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Services/OrderService.php"
+    ],
+    "suggested_fix": "Permission check, cap, approval record.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Line discounts need pos.register.discount (403 otherwise, nothing saved); a line discount larger than the line is refused (422).",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Services/OrderService.php",
+      "tests/Feature/LineDiscountPermissionTest.php"
+    ]
+  },
+  {
+    "id": "BUG-007",
+    "title": "Paid orders editable and recalculated",
+    "severity": "high",
+    "module": "orders",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-007",
+    "steps": [
+      "Update order #1045 with a new customer_name and notes.",
+      "Update it with order_type = delivery and delivery zone 1 (\"Full city\", fee Rs 300)."
+    ],
+    "expected": "422 \"This order is closed\"; paid documents are immutable.",
+    "actual": "both 200. The customer name and notes changed. Step 2 recalculated the paid order: total became Rs 4,918 while amount paid stayed Rs 4,618, and the invoice and journal still say Rs 4,618. (Restored by the tester afterwards.)",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php"
+    ],
+    "suggested_fix": "Reject updates to non-open orders.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Updates to paid/voided orders refused except unchanged fields and rider reassignment; recalculate() skips closed orders.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Services/OrderService.php",
+      "tests/Feature/PaidOrderEditTest.php"
+    ]
+  },
+  {
+    "id": "BUG-008",
+    "title": "Supplier create without code returns 500",
+    "severity": "high",
+    "module": "purchasing",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-008",
+    "steps": [
+      "create a supplier with only a name (no code)."
+    ],
+    "expected": "201, code auto-generated by Supplier::nextCode().",
+    "actual": "HTTP 500 Undefined array key \"code\" (also in laravel.log). Supplying a code works.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierController.php"
+    ],
+    "suggested_fix": "Null-safe code default.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Supplier codes are generated server-side with Supplier::nextCode() under a document-number lock; missing or client-supplied codes no longer cause an HTTP 500 or override the generated code.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierController.php",
+      "app/Services/DocumentNumberService.php",
+      "tests/Feature/SupplierCodeTest.php"
+    ]
+  },
+  {
+    "id": "BUG-009",
+    "title": "Tenant provisioning not atomic",
+    "severity": "high",
+    "module": "platform",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-009",
+    "steps": [
+      "create a tenant on the Enterprise plan (plan without a trial) with \"with trial\" on and \"paid period\" off."
+    ],
+    "expected": "either the whole tenant + admin + subscription is created, or nothing is.",
+    "actual": "response 422 \"A subscription needs a trial, a paid period, or both.\", but the tenant, its branch and its admin user were created with no subscription and trial_ends_at = now, so the admin is immediately \"expired\". The tester repaired it by assigning a subscription.",
+    "affected_files": [
+      "app/Http/Controllers/Api/Platform/TenantController.php"
+    ],
+    "suggested_fix": "Validate first; transaction.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "TenantController validates the plan's trial/paid combination before provisioning, and the full tenant-plus-initial-subscription flow now runs in one database transaction; invalid requests return 422 with no tenant, branch, admin, or subscription rows.",
+    "fix_files": [
+      "app/Http/Controllers/Api/Platform/TenantController.php",
+      "app/Services/TenantProvisioningService.php",
+      "tests/Feature/PlatformSubscriptionApiTest.php"
+    ]
+  },
+  {
+    "id": "BUG-010",
+    "title": "Supplier payment reversal repeatable; sub-ledger vs GL diverge",
+    "severity": "high",
+    "module": "purchasing",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-010",
+    "steps": [
+      "reverse SPAY-000002, then reverse it again."
+    ],
+    "expected": "second call → 422 \"already reversed\".",
+    "actual": "both 200. The supplier ledger got two adjustment credits (balance Rs 1,340 instead of Rs 1,240). In the journal the second reversal (JE-HQ5YBVSFJB) mirrored both the original and the first reversal (net zero), so the supplier sub-ledger no longer agrees with the general ledger.",
+    "affected_files": [
+      "app/Services/SupplierPaymentService.php"
+    ],
+    "suggested_fix": "Reversed state + lock + guard.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Supplier payments now persist reversed_at, reversal metadata, and a reversed status; reversal locks the payment row and refuses a second attempt before another journal or supplier-ledger row can be written.",
+    "fix_files": [
+      "database/migrations/2026_10_03_000100_add_reversal_fields_to_payment_tables.php",
+      "app/Models/SupplierPayment.php",
+      "app/Services/SupplierPaymentService.php",
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierPaymentController.php",
+      "tests/Feature/SupplierLedgerTest.php"
+    ]
+  },
+  {
+    "id": "BUG-011",
+    "title": "Customer receipt reversal repeatable",
+    "severity": "high",
+    "module": "customers",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-011",
+    "steps": [
+      "reverse CRCT-000001 twice in parallel and once more afterwards."
+    ],
+    "expected": "one reversal only.",
+    "actual": "all three returned 200. Customer balance Rs 2,160 (should be Rs 1,160), and available credit dropped to 0, so the customer was blocked from credit sales.",
+    "affected_files": [
+      "app/Services/CustomerAccountService.php"
+    ],
+    "suggested_fix": "Reversed state + lock + guard.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Customer receipts now persist reversed_at, reversal metadata, and a reversed status; reversal locks the receipt row and refuses a second attempt before another journal or customer-ledger row can be written.",
+    "fix_files": [
+      "database/migrations/2026_10_03_000100_add_reversal_fields_to_payment_tables.php",
+      "app/Models/CustomerPayment.php",
+      "app/Services/CustomerAccountService.php",
+      "app/Http/Controllers/Api/V1/Customers/CustomerPaymentController.php",
+      "tests/Feature/CustomerLedgerTest.php"
+    ]
+  },
+  {
+    "id": "BUG-012",
+    "title": "Credit expense pay double-posts",
+    "severity": "high",
+    "module": "accounting",
+    "status": "fixed",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Expense payment now locks and re-checks the unpaid row before writing a cash movement or journal entry, supports idempotent retries, and credits Petty Cash when the payment is taken from an open drawer. Expense category codes are generated by the backend and removed from the UI input.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php",
+      "app/Models/ExpenseCategory.php",
+      "app/Services/LedgerService.php",
+      "resources/js/pages/accounting/Expenses.vue",
+      "resources/js/lib/admin.js",
+      "routes/api.php",
+      "tests/Feature/ExpenseCreditTest.php",
+      "tests/Feature/ExpenseCategoryCodeTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-012",
+    "steps": [
+      "submit Pay twice in parallel."
+    ],
+    "expected": "one payment.",
+    "actual": "both 200 → JE-0ZHKXPQXRN and JE-PUWHOYGZVY (each Dr Bank Charges 1,000 / Cr Cash in Hand 1,000). The expense summary shows Rs 1,000 while the P&L carries Rs 2,000.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php"
+    ],
+    "suggested_fix": "Lock and re-check status."
+  },
+  {
+    "id": "BUG-013",
+    "title": "System journals can be manually reversed",
+    "severity": "high",
+    "module": "accounting",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Journal reversal now rejects entries with a source document or any non-manual entry type; only General and Adjustment postings can be reversed from the journal screen.",
+    "fix_files": [
+      "app/Services/LedgerService.php",
+      "resources/js/pages/accounting/JournalEntries.vue",
+      "tests/Feature/JournalEntryTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-013",
+    "steps": [
+      "as manager, reverse the sales journal of a completed order (JE-KCRYEX0KHE)."
+    ],
+    "expected": "only manual entries can be reversed here; source documents are corrected in their own module.",
+    "actual": "201; the revenue of that order disappears from the GL while the order stays \"completed\" with its payment. (The tester re-posted it with JE-DFF3TVX7OQ.)",
+    "affected_files": [
+      "app/Services/LedgerService.php"
+    ],
+    "suggested_fix": "Only allow reversal of manual entries."
+  },
+  {
+    "id": "BUG-014",
+    "title": "No proration for mid-period joiners",
+    "severity": "high",
+    "module": "payroll",
+    "status": "fixed",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Monthly payroll now prorates base pay by calendar-day employment overlap, includes employees who left during the period, and explains the proration on the payslip.",
+    "fix_files": [
+      "app/Services/PayrollService.php",
+      "app/Http/Controllers/Api/V1/Hr/PayrollController.php",
+      "resources/js/pages/hr/PayrollRun.vue",
+      "tests/Feature/PayrollCommissionTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-014",
+    "steps": [
+      "create a run for 2026-09-01..2026-09-30 for this employee."
+    ],
+    "expected": "prorated base (about 11/30 ≈ Rs 9,500), or at least a warning.",
+    "actual": "base_pay Rs 26,000, days_worked 0, no warning. Any monthly employee with no attendance also gets full pay.",
+    "affected_files": [
+      "app/Services/PayrollService.php"
+    ],
+    "suggested_fix": "Prorate by employment days."
+  },
+  {
+    "id": "BUG-015",
+    "title": "No branch isolation",
+    "severity": "high",
+    "module": "branches",
+    "status": "pending",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-015",
+    "steps": [
+      "sign in as the branch 2 manager, open the listed screens, and open a branch 1 order by id."
+    ],
+    "expected": "a branch-bound user sees only their branch.",
+    "actual": "branch 1's orders, dashboard takings (Rs 30,672), monthly sales, stock, employees, drawer sessions, tables and expenses are all visible; the branch 1 order opens (200). Stock is per tenant, not per branch.",
+    "affected_files": [
+      "app/Models/Concerns/BelongsToTenant.php"
+    ],
+    "suggested_fix": "Branch scope, branch report filters, per-branch stock."
+  },
+  {
+    "id": "BUG-016",
+    "title": "Waiter role cannot take orders",
+    "severity": "high",
+    "module": "pos",
+    "status": "pending",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-016",
+    "steps": [
+      "as waiter, seat table QA-T2 (works), then create a dine-in order for that visit."
+    ],
+    "expected": "the waiter takes the order and fires it to the kitchen (the role description in app/Support/Roles.php: \"Takes orders at the table and sends them to the kitchen\").",
+    "actual": "422 \"Open a register session before taking orders.\"",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php"
+    ],
+    "suggested_fix": "Allow orders without drawer for non-paying roles."
+  },
+  {
+    "id": "BUG-017",
+    "title": "Paid delivery cancel: stock not restored, no refund",
+    "severity": "high",
+    "module": "delivery",
+    "status": "fixed",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Paid delivery cancellation now restores every sale stock movement, records one refund per real tender, and keeps the journal reversal and cancellation transaction idempotent.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Delivery/DeliveryController.php",
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Models/Order.php",
+      "app/Models/Payment.php",
+      "app/Models/PaymentRefund.php",
+      "app/Models/StockMovement.php",
+      "database/migrations/2026_10_04_000000_create_payment_refunds_table.php",
+      "tests/Feature/DeliveryOrderTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-017",
+    "steps": [
+      "fail/cancel the run with the reason \"customer cancelled\"."
+    ],
+    "expected": "order voided; sale reversed; stock returned or written off consistently in both the GL and the stock ledger; card refund recorded.",
+    "actual": "order voided and journal fully reversed (JE-ZJXXBBKXAW, including Dr Inventory Rs 7.50), but no stock movement was reversed (beef stayed −300 g). The card payment row remains; no refund record. Double-cancel is correctly blocked.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Delivery/DeliveryController.php"
+    ],
+    "suggested_fix": "Consistent stock+journal policy, refund record."
+  },
+  {
+    "id": "BUG-018",
+    "title": "Duplicate KOT on double send",
+    "severity": "high",
+    "module": "kitchen",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-018",
+    "steps": [
+      "submit Send to kitchen twice in parallel."
+    ],
+    "expected": "one round-1 ticket per station.",
+    "actual": "both 200 → two identical round-1 tickets on Kitchen and two on Bar.",
+    "affected_files": [
+      "app/Services/KitchenTicketService.php"
+    ],
+    "suggested_fix": "Lock + conditional fired_at update.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "KitchenTicketService::fire now locks the order and pending lines inside one transaction, conditionally claims fired_at before creating tickets, and makes repeated sends return existing tickets without rebroadcasting or reprinting them.",
+    "fix_files": [
+      "app/Services/KitchenTicketService.php",
+      "tests/Feature/KitchenRoutingTest.php"
+    ]
+  },
+  {
+    "id": "BUG-019",
+    "title": "Employee commission dropdowns empty",
+    "severity": "high",
+    "module": "hr",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-019",
+    "steps": [
+      "open the edit form → Salary structure → open \"Earned on\"."
+    ],
+    "expected": "Per delivery / Per order / Shift sales / Category sales / Monthly target; Flat amount / Percentage.",
+    "actual": "the dropdown shows \"Nothing matches\"; the selected values show raw codes (delivery, per_unit). Console: [Vue warn]: Property \"basisOptions\" was accessed during render but is not defined (and the same for rateTypeOptions).",
+    "affected_files": [
+      "resources/js/pages/hr/EmployeeForm.vue"
+    ],
+    "suggested_fix": "Define basisOptions/rateTypeOptions.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "EmployeeForm now maps the server-provided commission bases, rate types, and categories into the option lists used by the dropdowns, so labels render instead of raw codes and the Vue warnings are removed.",
+    "fix_files": [
+      "resources/js/pages/hr/EmployeeForm.vue"
+    ]
+  },
+  {
+    "id": "BUG-020",
+    "title": "Business dates and receipts in UTC",
+    "severity": "high",
+    "module": "global",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-020",
+    "steps": [
+      "sell at 18:35 PKT (13:35 UTC) and reprint the receipt."
+    ],
+    "expected": "local date/time (Asia/Karachi).",
+    "actual": "the receipt prints 2026-09-23 13:35:35. .env has APP_TIMEZONE=UTC; there is no tenant/branch timezone setting; BusinessDayService works in UTC, so sales between 00:00 and 05:00 PKT fall into the previous day.",
+    "affected_files": [
+      "app/Services/BusinessDayService.php",
+      "app/Services/ReceiptRenderer.php"
+    ],
+    "suggested_fix": "Tenant timezone setting.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Tenant timezone support now defaults to Asia/Karachi, business dates use the tenant timezone, and receipt, register, and kitchen print timestamps are localized while database timestamps remain UTC. The timezone control is hidden from the UI.",
+    "fix_files": [
+      "app/Services/BusinessDayService.php",
+      "app/Services/TenantProvisioningService.php",
+      "app/Services/ReceiptRenderer.php",
+      "app/Http/Controllers/Api/V1/Settings/BrandingController.php",
+      "tests/Feature/TimezoneTest.php"
+    ]
+  },
+  {
+    "id": "BUG-021",
+    "title": "Dashboard \"today\" sales disagree with the Sales overview report",
+    "severity": "medium",
+    "module": "reports",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-021",
+    "steps": [
+      "Open the dashboard.",
+      "Open Sales overview for 2026-09-23.",
+      "Compare the order count and the sales figures."
+    ],
+    "expected": "the same orders and the same sales on both screens; \"net\" means the same thing on both.",
+    "actual": "dashboard 19 orders / Rs 18,878; Sales overview 22 orders / Rs 21,978. The dashboard's \"net\" is the total including tax, while the report's net_sales excludes tax.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/DashboardController.php",
+      "app/Http/Controllers/Api/V1/Reports/SalesReportController.php"
+    ],
+    "suggested_fix": "one shared definition of \"sales for a business day\" (completed orders by business date) and of net (excluding tax), used by both screens; label the figures clearly.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Dashboard and Sales overview now use completed orders within the tenant-local business-date window, tax-exclusive net sales (subtotal minus discount), and the same average-order formula. The report UI now uses net sales for its average-order card.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/DashboardController.php",
+      "app/Http/Controllers/Api/V1/Reports/SalesReportController.php",
+      "resources/js/pages/reports/Sales.vue",
+      "tests/Feature/DashboardTest.php",
+      "tests/Feature/SalesReportTest.php"
+    ]
+  },
+  {
+    "id": "BUG-022",
+    "title": "Menu report food cost leaves out modifier cost, so profit is overstated",
+    "severity": "medium",
+    "module": "reports",
+    "status": "pending",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-022",
+    "steps": [
+      "open the menu report for the day and compare QA Burger's food cost with the stock actually consumed."
+    ],
+    "expected": "food cost includes the modifier recipes, just as gross sales include modifier revenue.",
+    "actual": "QA Burger food cost Rs 5.00 against an actual Rs 6.80 (the Rs 1.80 of cheese is missing), while gross includes the cheese revenue.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Reports/MenuReportController.php"
+    ],
+    "suggested_fix": "add modifier recipe cost per line (or take the cost from the line's stock movements)."
+  },
+  {
+    "id": "BUG-023",
+    "title": "No upper limit on item quantity",
+    "severity": "medium",
+    "module": "pos",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-023",
+    "steps": [
+      "save the cart with one line at quantity 999,999,999."
+    ],
+    "expected": "422 above a sensible per-line maximum.",
+    "actual": "accepted; the order total became about Rs 11.6 trillion (1.16 × 10¹⁵ paisa).",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "resources/js/pages/pos/Register.vue",
+      "resources/js/pages/pos/ItemDialog.vue",
+      "tests/Feature/OrderQuantityLimitTest.php"
+    ],
+    "suggested_fix": "add a max on line quantity (e.g. 999) and a matching limit on the POS quantity stepper."
+  },
+  {
+    "id": "BUG-024",
+    "title": "Inactive or unavailable menu items can still be sold",
+    "severity": "medium",
+    "module": "pos",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-024",
+    "steps": [
+      "add that item's variant to an order through the API (a stale POS screen or the offline queue does the same)."
+    ],
+    "expected": "422 \"This item is not available\".",
+    "actual": "accepted and priced as normal.",
+    "affected_files": [
+      "app/Services/OrderService.php",
+      "tests/Feature/MenuItemAvailabilityTest.php"
+    ],
+    "suggested_fix": "refuse variants whose item or variant is inactive or unavailable."
+  },
+  {
+    "id": "BUG-025",
+    "title": "A cashier can open, edit and charge another cashier's order by id",
+    "severity": "medium",
+    "module": "pos",
+    "status": "fixed",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Order show, update and payment now enforce the same-cashier ownership rule as the order history list. Managers and admins with pos.history-all.view retain cross-cashier access.",
+    "fix_files": [
+      "app/Services/OrderService.php",
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Http/Controllers/Api/V1/Ordering/CheckoutController.php",
+      "tests/Feature/OrderOwnershipTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-025",
+    "steps": [
+      "as the second cashier, open, update and pay that order by its id."
+    ],
+    "expected": "403/404, unless the user may manage all orders (manager) or explicitly takes the order over.",
+    "actual": "all 200. The payment is recorded against the caller, while the order's register session belongs to the other cashier.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Http/Controllers/Api/V1/Ordering/CheckoutController.php"
+    ],
+    "suggested_fix": "apply the same ownership rule as the list (or a policy) to show/update/pay; add an audited \"take over order\" action for managers."
+  },
+  {
+    "id": "BUG-026",
+    "title": "Cash-on-delivery: the collected amount is ignored",
+    "severity": "medium",
+    "module": "delivery",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Open COD deliveries now require the collected cash to equal the remaining bill due before they can be marked delivered; short collections are rejected without posting a payment or settling the run.",
+    "fix_files": [
+      "app/Services/DeliveryService.php",
+      "tests/Feature/DeliveryOrderTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-026",
+    "steps": [
+      "mark it delivered with collected_amount = 100 (Rs 1.00)."
+    ],
+    "expected": "a short collection is refused, or the order stays partly due and the shortfall is charged to the rider.",
+    "actual": "the order was auto-paid as COD Rs 1,460 and the run was marked settled (settled_at set); the collected amount was not used anywhere.",
+    "affected_files": [
+      "app/Services/DeliveryService.php",
+      "app/Http/Controllers/Api/V1/Delivery/DeliveryController.php"
+    ],
+    "suggested_fix": "record the collected amount as the payment; leave the rest due or post a rider shortage; don't mark the run settled until it balances."
+  },
+  {
+    "id": "BUG-027",
+    "title": "Only the first commission rule of each type is applied",
+    "severity": "medium",
+    "module": "hr",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-027",
+    "steps": [
+      "complete deliveries, then run commission/payroll for the period."
+    ],
+    "expected": "both rules apply, or the form refuses a second rule of the same type.",
+    "actual": "the rider earned only the Rs 100 per delivery; the 10% rule was ignored. The form lets you add both. (The percentage rule, when it applies, is calculated on the order total including tax and delivery fee; see IMP-020.)",
+    "affected_files": [
+      "app/Services/CommissionService.php",
+      "app/Http/Requests/StoreEmployeeRequest.php"
+    ],
+    "suggested_fix": "apply every active rule for the basis, or validate one rule per basis in the form.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Every live rule of a kind pays its own commission row (delivery, order, shift sales); each monthly target rule judged on its own.",
+    "fix_files": [
+      "app/Services/CommissionService.php",
+      "tests/Feature/CommissionMultipleRulesTest.php"
+    ]
+  },
+  {
+    "id": "BUG-028",
+    "title": "Duplicate table numbers allowed on the same floor",
+    "severity": "medium",
+    "module": "tables",
+    "status": "fixed",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Table creation and updates now validate number uniqueness within the tenant and floor, with a database unique index protecting concurrent writes. The table index also has one create action and correctly styled active/inactive status badges.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Tables/DiningTableController.php",
+      "database/migrations/2026_09_24_000300_add_unique_table_number_per_floor.php",
+      "resources/js/pages/tables/ManageTables.vue",
+      "tests/Feature/DiningTableUniquenessTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-028",
+    "steps": [
+      "create two tables numbered QA-T1 on the same floor."
+    ],
+    "expected": "422 \"A table with this number already exists on this floor\".",
+    "actual": "both saved. A dine-in order that names the table by label goes to the first match.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Tables/DiningTableController.php",
+      "database/migrations/2026_08_22_260000_create_table_service_tables.php"
+    ],
+    "suggested_fix": "unique rule and index on (floor_id, number); resolve tables by id, not label."
+  },
+  {
+    "id": "BUG-029",
+    "title": "Voiding a line that was already sent to the kitchen leaves the KDS ticket unchanged",
+    "severity": "medium",
+    "module": "kitchen",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-029",
+    "steps": [
+      "void the drink line; look at the Bar ticket."
+    ],
+    "expected": "the line is shown as voided (or removed) on the ticket.",
+    "actual": "the Bar ticket still shows \"2x QA Incl Drink\", status new. Voiding the whole order does remove tickets (works).",
+    "affected_files": [
+      "app/Services/KitchenTicketService.php",
+      "app/Services/OrderService.php"
+    ],
+    "suggested_fix": "on a line void, mark the ticket item voided and push the update to the station.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "A line void marks its fired kitchen ticket lines voided and pushes the update; a ticket with nothing left is cancelled, bumped tickets are left alone, and start/bump/recall skip voided lines. KDS shows them struck through.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Models/KitchenTicketItem.php",
+      "app/Services/KitchenTicketService.php",
+      "resources/js/pages/kds/Board.vue",
+      "tests/Feature/KitchenLineVoidTest.php"
+    ]
+  },
+  {
+    "id": "BUG-030",
+    "title": "Stock \"transfer\" is a one-sided movement with no destination and no journal",
+    "severity": "medium",
+    "module": "inventory",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-030",
+    "steps": [
+      "record a transfer of 1 unit of a QA ingredient."
+    ],
+    "expected": "a transfer moves stock from one branch to another, with the value following it.",
+    "actual": "stock went down by 1; there is no destination branch, nothing arrived anywhere, and no journal entry was posted (every other manual movement type does post one).",
+    "affected_files": [
+      "app/Services/StockMovementService.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockMovementController.php"
+    ],
+    "suggested_fix": "hide the Transfer type until branch-to-branch transfer exists (IMP-003), or post it as a write-off with a journal entry.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Transfer removed from the hand-recordable movement types; posting one returns 422. Legacy rows keep their label.",
+    "fix_files": [
+      "app/Models/StockMovement.php",
+      "tests/Feature/StockMovementTest.php"
+    ]
+  },
+  {
+    "id": "BUG-031",
+    "title": "Inventory value differs between the GL, the stock ledger and the stock table",
+    "severity": "medium",
+    "module": "inventory",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-031",
+    "steps": [
+      "compare the GL balance of 1140 Inventory, the inventory valuation report (stock-movement value) and the sum of stocks.total_cost."
+    ],
+    "expected": "all three agree.",
+    "actual": "GL 111,830, movement value / valuation report 111,329, stocks.total_cost 112,329 (amounts as logged).",
+    "affected_files": [
+      "app/Services/StockMovementService.php",
+      "app/Services/LedgerService.php",
+      "app/Http/Controllers/Api/V1/Reports/InventoryReportController.php"
+    ],
+    "suggested_fix": "fix the causes above; make every stock movement post its matching journal line in the same transaction; add a stock-vs-GL reconciliation check.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Purchase returns draw from their own GRN batch first; the other causes were closed by BUG-002/017/030. Added inventory:reconcile (GL vs stock ledger vs batch layers, per item). Legacy QA data gaps remain until corrected.",
+    "fix_files": [
+      "app/Services/StockMovementService.php",
+      "app/Services/PurchaseReturnService.php",
+      "app/Console/Commands/ReconcileInventory.php",
+      "tests/Feature/StockMovementLimitsTest.php"
+    ]
+  },
+  {
+    "id": "BUG-032",
+    "title": "Manual stock movements accept future dates and wastage larger than stock on hand",
+    "severity": "medium",
+    "module": "inventory",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-032",
+    "steps": [
+      "Record a movement with business date 2030-01-01.",
+      "Record wastage of QA sauce far larger than the quantity on hand."
+    ],
+    "expected": "a future date is refused; an out-movement beyond stock on hand is refused (or needs explicit approval).",
+    "actual": "both accepted; QA sauce went to −995,250 ml.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Inventory/StockMovementController.php",
+      "app/Services/StockMovementService.php"
+    ],
+    "suggested_fix": "business_date ≤ today; refuse out-movements beyond on hand unless the item allows negative stock and the user has permission.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Future business dates refused (tenant-local today) on movements and wastage; hand-recorded out-movements beyond on-hand refused under a row lock (movements, stock/adjust, wastages). Form caps date and blocks over-on-hand.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Inventory/StockMovementController.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockController.php",
+      "app/Http/Controllers/Api/V1/Inventory/WastageController.php",
+      "app/Services/StockMovementService.php",
+      "app/Services/WastageService.php",
+      "resources/js/pages/inventory/StockMovements.vue",
+      "tests/Feature/StockMovementLimitsTest.php"
+    ]
+  },
+  {
+    "id": "BUG-033",
+    "title": "Kitchen staff can't record wastage from the current screen",
+    "severity": "medium",
+    "module": "inventory",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-033",
+    "steps": [
+      "as kitchen user, record wastage from the hand-recorded movement form."
+    ],
+    "expected": "allowed, since the role has the wastage permission.",
+    "actual": "403; the form posts a stock movement, which needs inventory.stock.adjust.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Inventory/StockMovementController.php",
+      "app/Http/Controllers/Api/V1/Inventory/WastageController.php",
+      "app/Services/PermissionService.php"
+    ],
+    "suggested_fix": "let wastage go through the wastage endpoint (gated by inventory.wastage.record), or accept that permission for wastage-type movements."
+    ,"fix_summary": "The shared stock-movement endpoint accepts kitchen users with inventory.wastage.record, limits them to wastage movements, and keeps general adjustments behind inventory.stock.adjust.",
+    "fix_files": [
+      "routes/api.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockMovementController.php",
+      "tests/Feature/StockMovementLimitsTest.php"
+    ]
+  },
+  {
+    "id": "BUG-034",
+    "title": "Wrong input returns HTTP 500 instead of a validation error (unit mismatch, stock count)",
+    "severity": "medium",
+    "module": "inventory",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-034",
+    "steps": [
+      "Create a purchase return line in ml for an item measured in g.",
+      "Save a stock count with an unexpected field name in the lines."
+    ],
+    "expected": "422 with a message.",
+    "actual": "1. HTTP 500 InvalidArgumentException: Cannot convert ml to g (UnitConverter). 2. HTTP 500 Undefined array key \"counted_base\" (StockCountService line 100). Both are in laravel.log.",
+    "affected_files": [
+      "app/Services/UnitConverter.php",
+      "app/Services/PurchaseReturnService.php",
+      "app/Services/StockCountService.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockCountController.php"
+    ],
+    "suggested_fix": "validate the unit's dimension against the item and the count line keys in the request; convert domain exceptions into 422.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "UnitConversionException rendered as 422 (purchase returns, purchase orders, wastage and any other caller); stock count lines require counted_base (present, nullable, numeric, min:0).",
+    "fix_files": [
+      "app/Exceptions/UnitConversionException.php",
+      "app/Services/UnitConverter.php",
+      "bootstrap/app.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockCountController.php",
+      "app/Services/StockCountService.php",
+      "tests/Feature/InputLimitsTest.php"
+    ]
+  },
+  {
+    "id": "BUG-035",
+    "title": "Recipe line quantity has no minimum (zero or negative quantities accepted)",
+    "severity": "medium",
+    "module": "catalogue",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-035",
+    "steps": [
+      "save a recipe line with quantity −10."
+    ],
+    "expected": "422, quantity must be greater than 0.",
+    "actual": "the rule is 'lines.*.quantity' => ['required', 'numeric'] with no minimum, so zero and negative quantities pass validation.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Catalogue/RecipeController.php"
+    ],
+    "suggested_fix": "gt:0 on the quantity (and a sensible maximum).",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Recipe line quantity must be > 0 (max 1,000,000).",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Catalogue/RecipeController.php",
+      "tests/Feature/InputLimitsTest.php"
+    ]
+  },
+  {
+    "id": "BUG-036",
+    "title": "Combo options accept negative price deltas, so a combo can sell for Rs 0",
+    "severity": "medium",
+    "module": "pricing",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-036",
+    "steps": [
+      "give a combo option a price delta of −Rs 2,000 on a Rs 1,100 combo; add the combo with that option to an order."
+    ],
+    "expected": "422, or at least a combo price that can't go below zero without a warning.",
+    "actual": "slots.*.options.*.price_delta is validated as nullable|integer with no minimum (modifier deltas use min:0). ComboService clamps the result with max(0, price + upgrades), so a large negative delta silently makes the combo free.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Pricing/ComboController.php",
+      "app/Services/ComboService.php"
+    ],
+    "suggested_fix": "min:0, or limit negative deltas so the combo price plus any option stays above zero; show the resulting price in the form.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Combo save refused (422) when the cheapest possible option choices take a priced combo to Rs 0 or below; checked on create and on update against existing slots.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Pricing/ComboController.php",
+      "tests/Feature/InputLimitsTest.php"
+    ]
+  },
+  {
+    "id": "BUG-037",
+    "title": "Percentage price rules accept values over 100%",
+    "severity": "medium",
+    "module": "pricing",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-037",
+    "steps": [
+      "create an item rule \"150% off\" on QA Burger."
+    ],
+    "expected": "422, percentage must be 0–100.",
+    "actual": "saved; QA Burger was priced Rs 0.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php"
+    ],
+    "suggested_fix": "max:100 when the type is percentage. (Condition validation is BUG-060.)",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "discount_value max:100 when discount_type is percent; UI input capped.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php",
+      "resources/js/pages/pricing/PriceRules.vue",
+      "tests/Feature/PriceRuleTest.php"
+    ]
+  },
+  {
+    "id": "BUG-038",
+    "title": "Loyalty points redeemed on an order are not given back when the order is voided",
+    "severity": "medium",
+    "module": "customers",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-038",
+    "steps": [
+      "void order #1056; check the customer's points."
+    ],
+    "expected": "the 50 points are restored (and any points earned on the order are removed).",
+    "actual": "the −50 redemption stays in place and the customer's balance remains 60 points; nothing was given back.",
+    "affected_files": [
+      "app/Services/LoyaltyService.php",
+      "app/Services/OrderService.php"
+    ],
+    "suggested_fix": "reverse loyalty earn and redeem transactions when an order is voided.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "LoyaltyService::reverseForOrder called from voidOrder: redeem returned, earn taken back (capped at balance), idempotent, expiry skips reversed earns.",
+    "fix_files": [
+      "app/Services/LoyaltyService.php",
+      "app/Models/LoyaltyTransaction.php",
+      "app/Services/OrderService.php",
+      "tests/Feature/LoyaltyVoidTest.php"
+    ]
+  },
+  {
+    "id": "BUG-039",
+    "title": "Credit (unpaid) expenses are not recorded until they are paid",
+    "severity": "medium",
+    "module": "accounting",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-039",
+    "steps": [
+      "create an unpaid credit expense (e.g. EXP-000003, Rs 1,000); look at the journal and balance sheet before paying it."
+    ],
+    "expected": "at creation, Dr Expense / Cr Accounts payable; at payment, Dr Accounts payable / Cr Cash.",
+    "actual": "nothing is posted at creation; the expense only reaches the books when paid.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php",
+      "app/Services/LedgerService.php"
+    ],
+    "suggested_fix": "accrue credit expenses at creation and clear the payable on payment.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Credit expenses accrued at creation (Dr expense / Cr 2160); pay clears 2160; edit reverses and re-accrues; delete reverses; legacy unaccrued expenses post in full on pay.",
+    "fix_files": [
+      "app/Services/LedgerService.php",
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php",
+      "tests/Feature/ExpenseCreditTest.php"
+    ]
+  },
+  {
+    "id": "BUG-040",
+    "title": "Expenses can be dated in the future",
+    "severity": "medium",
+    "module": "accounting",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-040",
+    "steps": [
+      "create an expense dated 2031-01-01."
+    ],
+    "expected": "422, or a clear warning.",
+    "actual": "accepted.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php"
+    ],
+    "suggested_fix": "before_or_equal:today (allow a small window if post-dated bills are needed).",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Expense business_date before_or_equal the tenant-local today, on create and edit.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php",
+      "tests/Feature/ExpenseCreditTest.php"
+    ]
+  },
+  {
+    "id": "BUG-041",
+    "title": "Cash in Hand can go negative; cash payouts don't check available cash",
+    "severity": "medium",
+    "module": "accounting",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-041",
+    "steps": [
+      "make cash payouts beyond the cash held; check account 1110 Cash in Hand."
+    ],
+    "expected": "a warning or a block when a cash payout exceeds the cash balance.",
+    "actual": "Cash in Hand stands at −Rs 97,195.00; nothing stopped or flagged the payouts.",
+    "affected_files": [
+      "app/Services/PayrollService.php",
+      "app/Services/SupplierPaymentService.php",
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php"
+    ],
+    "suggested_fix": "check the cash account balance before cash payouts; warn, or require an override permission.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "LedgerService::assertCashCovers before cash payouts (supplier payment, payroll paid, expense create/pay); CashShortfallException -> 422 cash_shortfall; UI confirm + resend with confirm_overdraw (fresh idempotency key); override logged.",
+    "fix_files": [
+      "app/Services/LedgerService.php",
+      "app/Exceptions/CashShortfallException.php",
+      "bootstrap/app.php",
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierPaymentController.php",
+      "app/Http/Controllers/Api/V1/Hr/PayrollController.php",
+      "app/Http/Controllers/Api/V1/Accounting/ExpenseController.php",
+      "resources/js/lib/http.js",
+      "resources/js/lib/admin.js",
+      "resources/js/lib/purchasing.js",
+      "tests/Feature/CashPayoutTest.php",
+      "tests/Feature/ExpenseCreditTest.php"
+    ]
+  },
+  {
+    "id": "BUG-042",
+    "title": "Attendance: an earlier clock-out time becomes a next-day shift, and future dates are accepted",
+    "severity": "medium",
+    "module": "hr",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-042",
+    "steps": [
+      "Clock QA Cook 001 in at 10:00 on 2026-09-23.",
+      "Clock them out at 08:00 the same day.",
+      "Clock someone in on 2027-01-01."
+    ],
+    "expected": "step 2 asks for confirmation or is refused (it's almost always a typing error); step 3 → 422.",
+    "actual": "AttendanceService::clockOutAfter() moves any clock-out at or before the clock-in to the next day, so step 2 records a 22-hour shift with no warning or maximum shift length. The clock-in date rule is just date, with no upper limit, so future dates pass.",
+    "affected_files": [
+      "app/Services/AttendanceService.php",
+      "app/Http/Controllers/Api/V1/Hr/AttendanceController.php"
+    ],
+    "suggested_fix": "treat a next-day clock-out as overnight only when the shift is marked overnight or stays within a maximum length; before_or_equal:today on dates.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "clockOutAfter refuses overnight roll-over beyond 16h (422 on the field); attendance dates capped at tenant-local today (leave/day-off exempt).",
+    "fix_files": [
+      "app/Services/AttendanceService.php",
+      "app/Http/Controllers/Api/V1/Hr/AttendanceController.php",
+      "tests/Feature/AttendanceFlowTest.php"
+    ]
+  },
+  {
+    "id": "BUG-043",
+    "title": "Server errors return a full stack trace (APP_DEBUG is on)",
+    "severity": "medium",
+    "module": "global",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-043",
+    "steps": [
+      "trigger a server error (the deadlock in BUG-002 does this)."
+    ],
+    "expected": "a generic message; details only in the log.",
+    "actual": "HTTP 500 with the full exception, file paths and stack trace in the response. .env has APP_DEBUG=true.",
+    "affected_files": [
+      ".env",
+      ".env.example",
+      "bootstrap/app.php"
+    ],
+    "suggested_fix": "APP_DEBUG=false everywhere except local; return 409 \"please retry\" for deadlocks.",
+    "fix_summary": "API exception rendering now hides unexpected stack traces, returns a retryable 409 for deadlocks and the example environment defaults APP_DEBUG to false.",
+    "fix_files": [
+      "bootstrap/app.php",
+      ".env.example",
+      "tests/Feature/ExceptionResponseTest.php"
+    ]
+  },
+  {
+    "id": "BUG-044",
+    "title": "Lists are cut off at 200 or 500 rows with no pagination",
+    "severity": "medium",
+    "module": "global",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-044",
+    "steps": [
+      "open one of these lists after more than 200 (or 500) records exist."
+    ],
+    "expected": "all records reachable through pagination or search.",
+    "actual": "the server returns only the first 200 (orders, stock, wastage, table sessions, deliveries) or 500 (customers, stock movements, advances, commissions) rows with no way to reach the rest. Only 2 controllers use paginate().",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Http/Controllers/Api/V1/Customers/CustomerController.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockController.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockMovementController.php",
+      "app/Http/Controllers/Api/V1/Inventory/WastageController.php",
+      "app/Http/Controllers/Api/V1/Hr/AdvanceController.php",
+      "app/Http/Controllers/Api/V1/Hr/CommissionController.php",
+      "app/Http/Controllers/Api/V1/Tables/TableSessionController.php",
+      "app/Http/Controllers/Api/V1/Delivery/DeliveryController.php"
+    ],
+    "suggested_fix": "server-side pagination (or cursor paging) with page controls in the SPA.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "PagedIndex trait (page/per_page/sort whitelist, unpaged fallback) on 9 controllers; DataTable server mode + useServerList; KPIs aggregated in SQL over the filtered set.",
+    "fix_files": [
+      "app/Http/Controllers/Concerns/PagedIndex.php",
+      "app/Http/Controllers/Api/V1/Ordering/OrderController.php",
+      "app/Http/Controllers/Api/V1/Customers/CustomerController.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockController.php",
+      "app/Http/Controllers/Api/V1/Inventory/StockMovementController.php",
+      "app/Http/Controllers/Api/V1/Inventory/WastageController.php",
+      "app/Http/Controllers/Api/V1/Hr/AdvanceController.php",
+      "app/Http/Controllers/Api/V1/Hr/CommissionController.php",
+      "app/Http/Controllers/Api/V1/Tables/TableSessionController.php",
+      "app/Http/Controllers/Api/V1/Delivery/DeliveryController.php",
+      "resources/js/components/DataTable.vue",
+      "resources/js/composables/useServerList.js",
+      "resources/js/pages/pos/SaleHistory.vue",
+      "resources/js/pages/customers/Customers.vue",
+      "resources/js/pages/inventory/StockMovements.vue",
+      "resources/js/pages/hr/Advances.vue",
+      "resources/js/pages/hr/CommissionShow.vue",
+      "resources/js/pages/delivery/DeliveryBoard.vue",
+      "tests/Feature/PagedListTest.php"
+    ]
+  },
+  {
+    "id": "BUG-045",
+    "title": "Reversed supplier payments look like normal payments and still count in the KPIs",
+    "severity": "medium",
+    "module": "purchasing",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-045",
+    "steps": [
+      "open Supplier payments and read the KPI cards and the row for the reversed payment."
+    ],
+    "expected": "reversed payments are labelled \"Reversed\", excluded from \"Paid out / By cash / By bank\", and no longer offer \"Reverse payment\".",
+    "actual": "the KPIs sum every row (SupplierPaymentController, kpis.total/cash/bank); supplier_payments has no reversed state, so the row looks normal and the \"Reverse payment\" menu item is still offered (which is how BUG-010 happens from the UI).",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierPaymentController.php",
+      "resources/js/pages/purchasing/SupplierPayments.vue"
+    ],
+    "suggested_fix": "together with BUG-010: add the reversed state, show a badge, exclude reversed rows from KPIs, hide the action.",
+    "fixed_on": "2026-09-24",
+    "fix_summary": "Reversed supplier payments are labelled in the API and UI, excluded from payment KPIs, and no longer offer the reverse action.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierPaymentController.php",
+      "resources/js/pages/purchasing/SupplierPayments.vue",
+      "database/migrations/2026_10_03_000100_add_reversal_fields_to_payment_tables.php"
+    ]
+  },
+  {
+    "id": "BUG-046",
+    "title": "Create responses return `is_active: null` for taxes and categories",
+    "severity": "low",
+    "module": "catalogue",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-046",
+    "steps": [
+      "create a tax or category without sending is_active; read the response."
+    ],
+    "expected": "is_active: true, matching what is stored.",
+    "actual": "the response has is_active: null, though the row is stored as true.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Catalogue/TaxController.php",
+      "app/Http/Controllers/Api/V1/Catalogue/CategoryController.php"
+    ],
+    "suggested_fix": "refresh() the model before building the response, or set the default explicitly.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "->refresh() after create in Tax, Category and Unit controllers.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Catalogue/TaxController.php",
+      "app/Http/Controllers/Api/V1/Catalogue/CategoryController.php",
+      "app/Http/Controllers/Api/V1/Catalogue/UnitController.php",
+      "tests/Feature/CatalogueCreateResponseTest.php"
+    ]
+  },
+  {
+    "id": "BUG-047",
+    "title": "Several `exists` validation rules are not limited to the current tenant",
+    "severity": "low",
+    "module": "global",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-047",
+    "steps": [
+      "review the validation rules that take a record id."
+    ],
+    "expected": "every id rule is scoped with Rule::exists(...)->where('tenant_id', …).",
+    "actual": "unscoped rules: register session cashier_id (RegisterSessionController.php:93), employee user_id and commission category_id (StoreEmployeeRequest.php:89, 131), payroll employee_ids.* (PayrollController.php:72, 99), advance employee_id (AdvanceController.php:75), salary component ids (SalaryComponentController.php:123, 161).",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Register/RegisterSessionController.php",
+      "app/Http/Requests/StoreEmployeeRequest.php",
+      "app/Http/Controllers/Api/V1/Hr/PayrollController.php",
+      "app/Http/Controllers/Api/V1/Hr/AdvanceController.php",
+      "app/Http/Controllers/Api/V1/Hr/SalaryComponentController.php"
+    ],
+    "suggested_fix": "scope every exists rule to the tenant; add a test that rejects foreign ids.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Rule::exists(...)->where(tenant_id) on every previously unscoped id rule; test that foreign ids get 422.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Hr/AdvanceController.php",
+      "app/Http/Controllers/Api/V1/Hr/PayrollController.php",
+      "app/Http/Controllers/Api/V1/Hr/SalaryComponentController.php",
+      "app/Http/Requests/StoreEmployeeRequest.php",
+      "app/Http/Controllers/Api/V1/Hr/EmployeeController.php",
+      "app/Http/Controllers/Api/V1/Register/RegisterSessionController.php",
+      "app/Http/Controllers/Api/V1/Settings/UserController.php",
+      "tests/Feature/TenantIsolationTest.php"
+    ]
+  },
+  {
+    "id": "BUG-048",
+    "title": "User email is unique across all tenants",
+    "severity": "low",
+    "module": "settings",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-048",
+    "steps": [
+      "add a user whose email already exists in a different restaurant."
+    ],
+    "expected": "allowed, if logins are per tenant, as the login code assumes; otherwise a clear message.",
+    "actual": "422 \"email already taken\", because the rule checks all tenants.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Settings/UserController.php",
+      "app/Http/Controllers/Api/AuthController.php"
+    ],
+    "suggested_fix": "decide on one model (global or per-tenant emails) and make validation and login agree.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "User email unique rule scoped to the tenant, matching the index, login and password reset.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Settings/UserController.php",
+      "tests/Feature/TenantIsolationTest.php"
+    ]
+  },
+  {
+    "id": "BUG-049",
+    "title": "Simple API writes are slow (1–4 s locally)",
+    "severity": "low",
+    "module": "global",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-049",
+    "steps": [
+      "time simple POSTs (create order, add line) on the local environment."
+    ],
+    "expected": "well under 1 s on a local machine.",
+    "actual": "1–4 s per request.",
+    "affected_files": [],
+    "suggested_fix": "profile with Telescope/Debugbar (queries per request, menu cache, listeners that should be queued); add the indexes in IMP-017/IMP-018.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Root cause environmental (OPcache disabled locally); application request time measured at 15–140 ms. Enable OPcache; php artisan optimize in production.",
+    "fix_files": []
+  },
+  {
+    "id": "BUG-050",
+    "title": "New inventory items allow negative stock by default",
+    "severity": "low",
+    "module": "inventory",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-050",
+    "steps": [
+      "create an inventory item without touching \"allow negative\"."
+    ],
+    "expected": "negative stock off by default, turned on deliberately per item.",
+    "actual": "allow_negative defaults to true (migration 2026_09_07_000000_add_expiry_tracking_to_inventory_items.php).",
+    "affected_files": [
+      "database/migrations/2026_09_07_000000_add_expiry_tracking_to_inventory_items.php",
+      "app/Http/Controllers/Api/V1/Catalogue/InventoryItemController.php"
+    ],
+    "suggested_fix": "default to false for new items; keep it as an explicit per-item setting.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Accepted as designed by the owner: allow_negative stays true by default; manual out-movements are still capped at on-hand (BUG-032).",
+    "fix_files": []
+  },
+  {
+    "id": "BUG-051",
+    "title": "An \"Opening\" stock movement can be posted at any time",
+    "severity": "low",
+    "module": "inventory",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-051",
+    "steps": [
+      "post an opening movement for an item that has been trading for weeks."
+    ],
+    "expected": "opening stock only once per item, or only before the first movement.",
+    "actual": "accepted; journal Dr Inventory / Cr Opening equity (3,500 as logged).",
+    "affected_files": [
+      "app/Services/StockMovementService.php",
+      "app/Services/OpeningBalanceService.php"
+    ],
+    "suggested_fix": "allow opening only when the item has no prior movements (or behind a separate permission).",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "StockMovementController refuses type opening when the item already has movements.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Inventory/StockMovementController.php",
+      "tests/Feature/StockMovementTest.php"
+    ]
+  },
+  {
+    "id": "BUG-052",
+    "title": "Supplier overpayment accepted without a warning",
+    "severity": "low",
+    "module": "purchasing",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-052",
+    "steps": [
+      "pay QA Supplier 001 Rs 999,999.99 against a balance of about Rs 1,240."
+    ],
+    "expected": "a warning (or confirmation) that the payment exceeds what is owed.",
+    "actual": "accepted silently; the excess is held as an advance. (The tester reversed it: SPAY-000003.)",
+    "affected_files": [
+      "app/Services/SupplierPaymentService.php",
+      "resources/js/pages/purchasing/SupplierPayments.vue"
+    ],
+    "suggested_fix": "warn above the outstanding balance; require a confirmation flag to proceed.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Overpayment needs confirm_overpay (422 supplier_overpayment otherwise); generic NeedsConfirmationException + SPA confirm-and-resend loop.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierPaymentController.php",
+      "app/Exceptions/NeedsConfirmationException.php",
+      "app/Exceptions/CashShortfallException.php",
+      "bootstrap/app.php",
+      "resources/js/lib/http.js",
+      "tests/Feature/CashPayoutTest.php"
+    ]
+  },
+  {
+    "id": "BUG-053",
+    "title": "Duplicate supplier names allowed",
+    "severity": "low",
+    "module": "purchasing",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-053",
+    "steps": [
+      "create two suppliers with the same name."
+    ],
+    "expected": "a warning or 422.",
+    "actual": "both saved.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierController.php"
+    ],
+    "suggested_fix": "tenant-scoped unique name, or a duplicate warning in the form.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Tenant-scoped Rule::unique on supplier name (ignores own id on update).",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Purchasing/SupplierController.php",
+      "tests/Feature/SupplierCodeTest.php"
+    ]
+  },
+  {
+    "id": "BUG-054",
+    "title": "A manual journal line can carry both a debit and a credit",
+    "severity": "low",
+    "module": "accounting",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-054",
+    "steps": [
+      "post a manual entry with one line holding debit 100 and credit 100 on account 1115."
+    ],
+    "expected": "422, a line is either a debit or a credit.",
+    "actual": "accepted (JE-NRCJMAIBUU).",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Accounting/LedgerController.php"
+    ],
+    "suggested_fix": "require exactly one of debit/credit > 0 per line.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Manual journal post refuses lines with both or neither of debit/credit (422 on rows.N.debit).",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Accounting/LedgerController.php",
+      "tests/Feature/JournalEntryTest.php"
+    ]
+  },
+  {
+    "id": "BUG-055",
+    "title": "Loyalty redemption doesn't check that the customer is the order's customer",
+    "severity": "low",
+    "module": "customers",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-055",
+    "steps": [
+      "redeem points from customer A on an order that belongs to customer B."
+    ],
+    "expected": "422 unless the customers match.",
+    "actual": "accepted.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Customers/LoyaltyController.php",
+      "app/Services/LoyaltyService.php"
+    ],
+    "suggested_fix": "require order.customer_id to equal the redeeming customer.",
+    "fix_summary": "LoyaltyService now rejects redemption when the selected customer does not own the order.",
+    "fix_files": [
+      "app/Services/LoyaltyService.php",
+      "tests/Feature/LoyaltyVoidTest.php"
+    ]
+  },
+  {
+    "id": "BUG-056",
+    "title": "A newly created branch is returned as inactive",
+    "severity": "low",
+    "module": "branches",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-056",
+    "steps": [
+      "create a branch; read the response."
+    ],
+    "expected": "is_active: true (or whatever was stored).",
+    "actual": "the create response has is_active: false, while the database stores the branch as active (is_active = 1). Only the response is wrong.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Settings/BranchController.php"
+    ],
+    "suggested_fix": "refresh the model or set the default before responding (same pattern as BUG-046).",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "->refresh() after Branch::create.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Settings/BranchController.php",
+      "tests/Feature/CatalogueCreateResponseTest.php"
+    ]
+  },
+  {
+    "id": "BUG-057",
+    "title": "Reports handle invalid date ranges inconsistently",
+    "severity": "low",
+    "module": "reports",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-057",
+    "steps": [
+      "call report endpoints with from after to, and with garbage dates."
+    ],
+    "expected": "422 on every report.",
+    "actual": "most return 200 (empty or defaulted data); a few (General ledger, recipe reports) return 422.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Reports/*"
+    ],
+    "suggested_fix": "one shared date-range request/validator (date, after_or_equal:from) for all reports.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "ValidReportDates middleware (report.dates) on all report routes: invalid or inverted ranges -> 422.",
+    "fix_files": [
+      "app/Http/Middleware/ValidReportDates.php",
+      "bootstrap/app.php",
+      "routes/api.php",
+      "tests/Feature/ReportDateRangeTest.php"
+    ]
+  },
+  {
+    "id": "BUG-058",
+    "title": "CSV exports are open to formula injection and lack a UTF-8 BOM",
+    "severity": "low",
+    "module": "reports",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-058",
+    "steps": [
+      "export a report containing a customer or item name that starts with =, +, - or @; open the file in Excel."
+    ],
+    "expected": "such cells are escaped (prefixed with '); the file opens in Excel with correct Urdu/special characters.",
+    "actual": "values are written as-is, so Excel treats them as formulas; no BOM, so non-ASCII text may show garbled in Excel.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Reports/ReportSuiteController.php"
+    ],
+    "suggested_fix": "escape leading = + - @ (and tab/CR); write a UTF-8 BOM first.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "ReportSuiteController::cell() escapes formula-looking cells in every CSV export.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Reports/ReportSuiteController.php",
+      "tests/Feature/ReportExportTest.php"
+    ]
+  },
+  {
+    "id": "BUG-059",
+    "title": "Supplier price drift export shows cost per base unit, losing precision",
+    "severity": "low",
+    "module": "reports",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-059",
+    "steps": [
+      "export the supplier price drift report."
+    ],
+    "expected": "cost in the purchase unit (per kg, per dozen) with enough decimals.",
+    "actual": "costs are per base unit, e.g. Rs 0.03/g, so real price changes round away. ReportSuiteController::csv line 131 also has a no-op ternary (… ? $value : $value), so the intended formatting of totals never happens.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Reports/ReportSuiteController.php",
+      "app/Services/ReportSuiteService.php"
+    ],
+    "suggested_fix": "report in the purchase unit; fix the formatting branch at line 131.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Drift costs converted to the purchase unit (unit column added); CSV totals formatted by column format.",
+    "fix_files": [
+      "app/Services/ReportSuiteService.php",
+      "app/Http/Controllers/Api/V1/Reports/ReportSuiteController.php",
+      "tests/Feature/ReportExportTest.php"
+    ]
+  },
+  {
+    "id": "BUG-060",
+    "title": "Price rule conditions are saved without validation",
+    "severity": "low",
+    "module": "pricing",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-060",
+    "steps": [
+      "save a rule with a date range whose start is after its end, and a time condition of 25:99."
+    ],
+    "expected": "422 for both.",
+    "actual": "both saved; the rule can never apply (or applies unpredictably), and nothing tells the user.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php",
+      "app/Services/PricingService.php"
+    ],
+    "suggested_fix": "validate each condition type's payload (dates ordered, H:i times, days of week).",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "PriceRuleController::validateConditions validates each condition payload by type.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php",
+      "tests/Feature/PriceRuleTest.php"
+    ]
+  },
+  {
+    "id": "BUG-061",
+    "title": "Modifier group item links accept any integer id",
+    "severity": "low",
+    "module": "catalogue",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-061",
+    "steps": [
+      "save a modifier group whose menu_item_ids contains a menu item id that belongs to another restaurant."
+    ],
+    "expected": "422 for ids that don't exist in this restaurant.",
+    "actual": "HTTP 201; the link was silently dropped (menu_items: []). menu_item_ids.* is validated as integer only, and ids outside the tenant are filtered out when linking (ModifierGroupController.php:170, 193), so the user believes the link was saved.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Catalogue/ModifierGroupController.php"
+    ],
+    "suggested_fix": "Rule::exists('menu_items','id')->where('tenant_id', …), as StationController already does.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Tenant-scoped exists rule on modifier group menu_item_ids.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Catalogue/ModifierGroupController.php",
+      "tests/Feature/ModifierGroupTest.php"
+    ]
+  },
+  {
+    "id": "BUG-062",
+    "title": "POS cart and Charge button show the total without tax until the draft syncs",
+    "severity": "medium",
+    "module": "pos",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-062",
+    "steps": [
+      "Start a new takeaway order and add 1 × QA Burger (Regular).",
+      "Before the draft syncs, read the Order Total and the Charge button.",
+      "Press Charge."
+    ],
+    "expected": "the cart, the Charge button and the payment dialog all show Rs 1,160.00.",
+    "actual": "Subtotal, Order Total and the Charge button show Rs 1,000.00 with no tax line; the payment dialog then asks for Rs 1,160.00.",
+    "affected_files": [
+      "resources/js/pages/pos/Register.vue",
+      "app/Services/BillCalculator.php"
+    ],
+    "suggested_fix": "calculate tax in the cart with the same rules (rate and inclusive flag are in the menu payload), or show \"tax added at charge\" and keep Charge disabled until the synced total arrives.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Client-side tax and rounding estimate in Register.vue for unsynced carts; rounding_increment added to the menu payload.",
+    "fix_files": [
+      "resources/js/pages/pos/Register.vue",
+      "app/Services/MenuService.php"
+    ]
+  },
+  {
+    "id": "BUG-063",
+    "title": "Kitchen tickets stay open after the order is paid or voided",
+    "severity": "medium",
+    "module": "kitchen",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Completed orders now close unbumped kitchen tickets as served, void paths cancel open tickets, and Station/KDS counts exclude tickets attached to completed or voided orders.",
+    "fix_files": [
+      "app/Services/CheckoutService.php",
+      "app/Services/KitchenTicketService.php",
+      "app/Http/Controllers/Api/V1/Kitchen/StationController.php",
+      "app/Http/Controllers/Api/V1/Kitchen/KdsController.php",
+      "tests/Feature/CheckoutDoublePayTest.php",
+      "tests/Feature/KitchenLineVoidTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-063",
+    "steps": [
+      "Fire orders to a station.",
+      "Pay some of them and void others without bumping their tickets.",
+      "Open the station page."
+    ],
+    "expected": "tickets for completed or voided orders are closed (or clearly marked) and not counted as open.",
+    "actual": "\"Open now\" showed 41 for tickets whose orders were already completed or voided. Paying an order never closes its tickets.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Kitchen/StationController.php",
+      "app/Services/KitchenTicketService.php",
+      "app/Services/CheckoutService.php",
+      "resources/js/pages/kds/StationShow.vue"
+    ],
+    "suggested_fix": "close (bump or mark served) open tickets when the order is completed; call cancelForOrder() from every void and cancel path; count only tickets of open orders; clean up the existing stale tickets once."
+  },
+  {
+    "id": "BUG-064",
+    "title": "Menu report rates items with no recipe as \"Star\" with a 100% margin",
+    "severity": "medium",
+    "module": "reports",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-064",
+    "steps": [
+      "open the menu report for a period in which these items sold."
+    ],
+    "expected": "items without a recipe are flagged \"No recipe / cost unknown\" and left out of the margin and engineering ratings.",
+    "actual": "food cost 0, margin 100%, menu-engineering rating \"Star\".",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Reports/MenuReportController.php",
+      "resources/js/pages/reports/Menu.vue"
+    ],
+    "suggested_fix": "mark cost as unknown when there is no recipe; exclude those items from margin and engineering; list them as \"needs a recipe\".",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "MenuReportController::costed() splits costed/uncosted lines; items with no cost get cost_known=false, null margin/profit, engineering no_recipe; thresholds and KPI margins over costed lines; UI shows No recipe / Needs a recipe.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Reports/MenuReportController.php",
+      "resources/js/pages/reports/Menu.vue",
+      "tests/Feature/MenuReportCostTest.php"
+    ]
+  },
+  {
+    "id": "BUG-065",
+    "title": "Customer and supplier report summaries show Rs 0.00 until one is selected",
+    "severity": "low",
+    "module": "reports",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-065",
+    "steps": [
+      "open the Customer report and the Supplier report without selecting a customer or supplier."
+    ],
+    "expected": "the summary figures cover all customers / suppliers in the period.",
+    "actual": "every summary figure shows Rs 0.00 until a single customer or supplier is selected.",
+    "affected_files": [
+      "resources/js/pages/reports/Customers.vue",
+      "resources/js/pages/reports/Suppliers.vue",
+      "app/Http/Controllers/Api/V1/Reports/CustomerReportController.php",
+      "app/Http/Controllers/Api/V1/Reports/SupplierReportController.php"
+    ],
+    "suggested_fix": "calculate the summary across all parties when none is selected (or hide the figures and say \"select a customer\").",
+    "fix_summary": "Customer and supplier ledger summary cards now aggregate the filtered period across all parties while keeping the running ledger rows behind the party selector.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Reports/CustomerReportController.php",
+      "app/Http/Controllers/Api/V1/Reports/SupplierReportController.php",
+      "tests/Feature/LateQaFixesTest.php"
+    ]
+  },
+  {
+    "id": "BUG-066",
+    "title": "Payroll settings, salary components, advances and commissions pages have no page title",
+    "severity": "low",
+    "module": "hr",
+    "status": "fixed",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-066",
+    "steps": [
+      "open each page and look at the browser tab."
+    ],
+    "expected": "\"<Page> · <Restaurant>\", as on the other pages.",
+    "actual": "the tab shows only the restaurant name.",
+    "affected_files": [
+      "resources/js/lib/pageMeta.js"
+    ],
+    "suggested_fix": "add title and subtitle entries for the four routes.",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "pageMeta.js entries for 8 HR routes; all 111 routes now titled.",
+    "fix_files": [
+      "resources/js/lib/pageMeta.js"
+    ]
+  },
+  {
+    "id": "BUG-067",
+    "title": "The \"To\" date in report filters is cut off",
+    "severity": "low",
+    "module": "reports",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "The shared filter bar now gives report date inputs a wider responsive width so the full To date remains readable.",
+    "fix_files": [
+      "resources/js/components/FilterBar.vue"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-067",
+    "steps": [
+      "open one of these screens and look at the date range filter."
+    ],
+    "expected": "both dates readable in full.",
+    "actual": "the \"To\" field is cut off as \"23 Sept 20…\".",
+    "affected_files": [
+      "resources/js/pages/reports/ReportSuite.vue",
+      "resources/js/pages/reports/Operations.vue",
+      "resources/js/pages/reports/Customers.vue",
+      "resources/js/pages/reports/Suppliers.vue"
+    ],
+    "suggested_fix": "give the date inputs a minimum width (or a shorter date format) in the filter bar."
+  },
+  {
+    "id": "BUG-068",
+    "title": "Receipts print an \"FBR Invoice #\" line when fiscal invoicing isn't set up",
+    "severity": "low",
+    "module": "printing",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Receipt rendering now enables the fiscal block only when the tenant has fiscal invoicing enabled or a real fiscal number, so disabled receipts omit the FBR line.",
+    "fix_files": [
+      "app/Services/ReceiptRenderer.php",
+      "app/Services/Printing/ReceiptLayout.php",
+      "tests/Unit/ReceiptFiscalBlockTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-068",
+    "steps": [
+      "complete a sale and print or preview the receipt."
+    ],
+    "expected": "no fiscal line when fiscal invoicing is off.",
+    "actual": "\"FBR Invoice #: ____________\" prints on every receipt.",
+    "affected_files": [
+      "app/Services/Printing/ReceiptLayout.php",
+      "app/Services/FiscalService.php"
+    ],
+    "suggested_fix": "print the fiscal block only when fiscal invoicing is enabled for the tenant."
+  },
+  {
+    "id": "BUG-069",
+    "title": "Deleting a used price rule or combo returns 200, but it stays in the list as \"Off\"",
+    "severity": "low",
+    "module": "pricing",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Used price rules and combos now return a retired outcome with a clear message, while the pricing screens label the action and confirmation as Retire.",
+    "fix_files": [
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php",
+      "app/Http/Controllers/Api/V1/Pricing/ComboController.php",
+      "resources/js/pages/pricing/PriceRules.vue",
+      "resources/js/pages/pricing/Combos.vue",
+      "tests/Feature/LateQaFixesTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-069",
+    "steps": [
+      "delete it; reload the list."
+    ],
+    "expected": "it disappears, or the UI says clearly that it was retired instead of deleted.",
+    "actual": "DELETE returns 200, but the rule or combo stays in the list with status \"Off\".",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php",
+      "app/Http/Controllers/Api/V1/Pricing/ComboController.php"
+    ],
+    "suggested_fix": "return a distinct outcome (e.g. retired: true) and show the message; add an archived state hidden from the default list; label the action \"Retire\" when the item has been used."
+  },
+  {
+    "id": "BUG-070",
+    "title": "A combo's tax setting is ignored",
+    "severity": "low",
+    "module": "pricing",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "fix_summary": "Combo tax rate and inclusivity are now snapshotted onto every component line, and the POS uses the combo tax for unsynced estimates.",
+    "fix_files": [
+      "app/Services/OrderService.php",
+      "resources/js/pages/pos/Register.vue",
+      "tests/Feature/LateQaFixesTest.php"
+    ],
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md BUG-070",
+    "steps": [
+      "sell the combo and look at the tax on each line."
+    ],
+    "expected": "the combo's tax applies to the whole deal.",
+    "actual": "the combo's tax_id is not used; each item in the combo is taxed at its own rate.",
+    "affected_files": [
+      "app/Services/ComboService.php",
+      "app/Services/OrderService.php",
+      "app/Http/Controllers/Api/V1/Pricing/ComboController.php"
+    ],
+    "suggested_fix": "when the combo has a tax, apply it to all its component lines (or remove the field from the form)."
+  },
+  {
+    "id": "IMP-001",
+    "title": "Sale refunds and returns",
+    "severity": "improvement",
+    "module": "pos",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-001",
+    "steps": [],
+    "expected": "full and partial refunds against the original tender, with reason, permission and approval; stock returned or written off; a reversing journal; refunds on the receipt and in payment reports.",
+    "actual": "a completed sale can't be refunded or returned; the only reversal path is cancelling a paid delivery (BUG-017). Scenario G was blocked.",
+    "affected_files": [
+      "app/Services/CheckoutService.php",
+      "app/Services/LedgerService.php",
+      "app/Services/StockMovementService.php"
+    ],
+    "suggested_fix": "full and partial refunds against the original tender, with reason, permission and approval; stock returned or written off; a reversing journal; refunds on the receipt and in payment reports."
+  },
+  {
+    "id": "IMP-002",
+    "title": "Service charge",
+    "severity": "improvement",
+    "module": "pos",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-002",
+    "steps": [],
+    "expected": "a configurable service charge (percentage or flat, per order type), shown on the bill and receipt, with its own GL account and tax treatment.",
+    "actual": "no service charge concept anywhere in the code.",
+    "affected_files": [
+      "app/Services/BillCalculator.php",
+      "app/Services/ReceiptRenderer.php",
+      "app/Services/LedgerService.php",
+      "app/Services/PosSettingsService.php"
+    ],
+    "suggested_fix": "a configurable service charge (percentage or flat, per order type), shown on the bill and receipt, with its own GL account and tax treatment."
+  },
+  {
+    "id": "IMP-003",
+    "title": "Branch-to-branch stock transfer",
+    "severity": "improvement",
+    "module": "inventory",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-003",
+    "steps": [],
+    "expected": "transfer documents (from branch, to branch, items, dispatch/receive), per-branch stock, value moving with the stock.",
+    "actual": "only a one-sided \"transfer\" movement type (BUG-030); scenario F was blocked.",
+    "affected_files": [
+      "app/Services/StockMovementService.php",
+      "app/Services/StockPositionService.php"
+    ],
+    "suggested_fix": "transfer documents (from branch, to branch, items, dispatch/receive), per-branch stock, value moving with the stock."
+  },
+  {
+    "id": "IMP-004",
+    "title": "Coupon codes",
+    "severity": "improvement",
+    "module": "pricing",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-004",
+    "steps": [],
+    "expected": "coupon codes linked to a price rule, entered at the POS.",
+    "actual": "price rules apply automatically; there are no codes a customer can present.",
+    "affected_files": [
+      "app/Services/PricingService.php",
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php"
+    ],
+    "suggested_fix": "coupon codes linked to a price rule, entered at the POS."
+  },
+  {
+    "id": "IMP-005",
+    "title": "Usage limits for promotions",
+    "severity": "improvement",
+    "module": "pricing",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-005",
+    "steps": [],
+    "expected": "limits per rule/coupon: total uses, uses per customer, per day.",
+    "actual": "a rule applies without limit while it is active.",
+    "affected_files": [
+      "app/Services/PricingService.php"
+    ],
+    "suggested_fix": "limits per rule/coupon: total uses, uses per customer, per day."
+  },
+  {
+    "id": "IMP-006",
+    "title": "Maximum discount cap on price rules",
+    "severity": "improvement",
+    "module": "pricing",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-006",
+    "steps": [],
+    "expected": "an optional \"up to Rs X\" cap per rule.",
+    "actual": "a percentage rule has no ceiling in rupees.",
+    "affected_files": [
+      "app/Services/PricingService.php",
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php"
+    ],
+    "suggested_fix": "an optional \"up to Rs X\" cap per rule."
+  },
+  {
+    "id": "IMP-007",
+    "title": "Branch-specific price rules",
+    "severity": "improvement",
+    "module": "pricing",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-007",
+    "steps": [],
+    "expected": "limit a rule to selected branches.",
+    "actual": "rules apply to the whole tenant.",
+    "affected_files": [
+      "app/Services/PricingService.php",
+      "app/Http/Controllers/Api/V1/Pricing/PriceRuleController.php"
+    ],
+    "suggested_fix": "limit a rule to selected branches."
+  },
+  {
+    "id": "IMP-008",
+    "title": "Export and print on every report screen",
+    "severity": "improvement",
+    "module": "reports",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-008",
+    "steps": [],
+    "expected": "a shared export (CSV) and print action on every report.",
+    "actual": "only the Report suite exports CSV; other report screens have no export or print.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Reports/"
+    ],
+    "suggested_fix": "a shared export (CSV) and print action on every report."
+  },
+  {
+    "id": "IMP-009",
+    "title": "PDF and Excel export",
+    "severity": "improvement",
+    "module": "reports",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-009",
+    "steps": [],
+    "expected": "PDF (formatted, with branding) and native Excel (.xlsx) exports.",
+    "actual": "CSV only.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Reports/ReportSuiteController.php",
+      "app/Services/ReportSuiteService.php"
+    ],
+    "suggested_fix": "PDF (formatted, with branding) and native Excel (.xlsx) exports."
+  },
+  {
+    "id": "IMP-010",
+    "title": "Print purchase orders and purchase invoices",
+    "severity": "improvement",
+    "module": "purchasing",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-010",
+    "steps": [],
+    "expected": "a printable PO to send to suppliers and a printable receipt/invoice document.",
+    "actual": "no print or PDF for POs or purchase invoices.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Purchasing/PurchaseOrderController.php",
+      "app/Http/Controllers/Api/V1/Purchasing/GoodsReceiptController.php"
+    ],
+    "suggested_fix": "a printable PO to send to suppliers and a printable receipt/invoice document."
+  },
+  {
+    "id": "IMP-011",
+    "title": "Export on list screens and financial statements",
+    "severity": "improvement",
+    "module": "global",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-011",
+    "steps": [],
+    "expected": "CSV/Excel export of the filtered list or statement.",
+    "actual": "no export on these screens (section 19).",
+    "affected_files": [],
+    "suggested_fix": "CSV/Excel export of the filtered list or statement."
+  },
+  {
+    "id": "IMP-012",
+    "title": "Print layouts for list screens and financial statements",
+    "severity": "improvement",
+    "module": "global",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-012",
+    "steps": [],
+    "expected": "print-friendly layouts (A4) for statements and key lists.",
+    "actual": "only receipts and kitchen tickets have print layouts.",
+    "affected_files": [],
+    "suggested_fix": "print-friendly layouts (A4) for statements and key lists."
+  },
+  {
+    "id": "IMP-013",
+    "title": "Complimentary and staff meals at the POS",
+    "severity": "improvement",
+    "module": "pos",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-013",
+    "steps": [],
+    "expected": "mark an order or line as complimentary/staff meal with permission and reason; stock deducted through the recipe; cost posted to the right expense account.",
+    "actual": "complimentary and staff meal exist only as stock movement types, not as a POS action.",
+    "affected_files": [
+      "app/Services/OrderService.php",
+      "app/Services/CheckoutService.php",
+      "app/Services/LedgerService.php"
+    ],
+    "suggested_fix": "mark an order or line as complimentary/staff meal with permission and reason; stock deducted through the recipe; cost posted to the right expense account."
+  },
+  {
+    "id": "IMP-014",
+    "title": "58 mm receipt option",
+    "severity": "improvement",
+    "module": "printing",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-014",
+    "steps": [],
+    "expected": "a 58 mm layout option alongside the current one.",
+    "actual": "receipts are laid out for one paper width.",
+    "affected_files": [
+      "app/Services/ReceiptRenderer.php",
+      "app/Services/PrintingService.php"
+    ],
+    "suggested_fix": "a 58 mm layout option alongside the current one."
+  },
+  {
+    "id": "IMP-015",
+    "title": "Dark mode",
+    "severity": "improvement",
+    "module": "ui",
+    "status": "fixed",
+    "fixed_on": "2026-09-28",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-015",
+    "steps": [],
+    "expected": "a dark theme, especially for the KDS and POS.",
+    "actual": "Light/Dark/System mode is available from the top navigation and is persisted per browser. Shared dark tokens cover the app shell, POS, KDS and authentication screens; tenant-primary hover states remain theme-aware.",
+    "affected_files": [
+      "resources/css/app.css",
+      "resources/js/lib/colorMode.js",
+      "resources/js/components/ThemeToggle.vue",
+      "resources/js/layouts/SidebarLayout.vue",
+      "resources/js/pages/pos/Register.vue"
+    ],
+    "suggested_fix": "a dark theme, especially for the KDS and POS.",
+    "fix_summary": "Added a persisted Light/Dark/System appearance menu and central dark palette tokens, including theme-coloured navigation hover states.",
+    "fix_files": [
+      "resources/css/app.css",
+      "resources/js/lib/colorMode.js",
+      "resources/js/components/ThemeToggle.vue",
+      "resources/js/layouts/AuthLayout.vue",
+      "resources/js/layouts/SidebarLayout.vue",
+      "resources/js/pages/pos/Register.vue"
+    ]
+  },
+  {
+    "id": "IMP-016",
+    "title": "Tablet-optimised POS layout",
+    "severity": "improvement",
+    "module": "pos",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-016",
+    "steps": [],
+    "expected": "a tablet layout with larger touch targets and a table-side ordering mode (fits the waiter flow in BUG-016).",
+    "actual": "no page-level overflow at 768 or 1024 px (section 18), but the terminal is not designed for touch-first tablet use.",
+    "affected_files": [
+      "resources/js/pages/pos/"
+    ],
+    "suggested_fix": "a tablet layout with larger touch targets and a table-side ordering mode (fits the waiter flow in BUG-016)."
+  },
+  {
+    "id": "IMP-017",
+    "title": "Index report date columns",
+    "severity": "improvement",
+    "module": "database",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-017",
+    "steps": [],
+    "expected": "a stored business_date column (or indexed range queries) on orders and other report tables.",
+    "actual": "orders has no index on completed_at/created_at, and reports filter with DATE(COALESCE(completed_at, created_at)), which can't use an index.",
+    "affected_files": [],
+    "suggested_fix": "a stored business_date column (or indexed range queries) on orders and other report tables."
+  },
+  {
+    "id": "IMP-018",
+    "title": "Index journal and stock movement lookups",
+    "severity": "improvement",
+    "module": "database",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-018",
+    "steps": [],
+    "expected": "add both indexes.",
+    "actual": "journal_entries.reference (grouping/reversal) and stock_movements(source_type, source_id) (read at checkout) are not indexed.",
+    "affected_files": [],
+    "suggested_fix": "add both indexes."
+  },
+  {
+    "id": "IMP-019",
+    "title": "Segregation of duties for supplier payments",
+    "severity": "improvement",
+    "module": "purchasing",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-019",
+    "steps": [],
+    "expected": "move payment and reversal out of the storekeeper's default role, or require approval.",
+    "actual": "the storekeeper can receive goods and also pay and reverse supplier payments (section 20).",
+    "affected_files": [
+      "app/Services/PermissionService.php"
+    ],
+    "suggested_fix": "move payment and reversal out of the storekeeper's default role, or require approval."
+  },
+  {
+    "id": "IMP-020",
+    "title": "Choose the base for percentage commissions",
+    "severity": "improvement",
+    "module": "hr",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-020",
+    "steps": [],
+    "expected": "a per-rule choice of base: net sales (excluding tax and fee) or gross.",
+    "actual": "percentage commission is calculated on the order total, including tax and the delivery fee (see BUG-027).",
+    "affected_files": [
+      "app/Services/CommissionService.php"
+    ],
+    "suggested_fix": "a per-rule choice of base: net sales (excluding tax and fee) or gross."
+  },
+  {
+    "id": "IMP-021",
+    "title": "Automated tenant-isolation and concurrency regression tests",
+    "severity": "improvement",
+    "module": "quality",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-021",
+    "steps": [],
+    "expected": "feature tests for the section 27 checklist: cross-tenant 404 on every {model} route, and parallel-request tests for pay, order numbers, send-to-kitchen, payroll and expense payments.",
+    "actual": "the critical defects were found with manual scripts; nothing guards against their return.",
+    "affected_files": [
+      "tests/Feature/"
+    ],
+    "suggested_fix": "feature tests for the section 27 checklist: cross-tenant 404 on every {model} route, and parallel-request tests for pay, order numbers, send-to-kitchen, payroll and expense payments."
+  },
+  {
+    "id": "IMP-022",
+    "title": "Test the areas this audit couldn't cover",
+    "severity": "improvement",
+    "module": "quality",
+    "status": "open",
+    "details": "See RESTAURANT_SYSTEM_FULL_QA_REPORT.md IMP-022",
+    "steps": [],
+    "expected": "a follow-up test round with the hardware, sandbox credentials and schedules these need.",
+    "actual": "not tested: aggregator webhook ingestion, fiscal (FBR) submission, Reverb real-time broadcast, printers/ESC-POS, scheduled commands (billing, loyalty expiry, daily summary), platform plan CRUD UI, 1920×1080 and 1440×900 viewports.",
+    "affected_files": [
+      "app/Http/Controllers/Api/V1/Integration/",
+      "app/Services/Fiscal/",
+      "app/Services/Printing/"
+    ],
+    "suggested_fix": "a follow-up test round with the hardware, sandbox credentials and schedules these need."
+  }
+]

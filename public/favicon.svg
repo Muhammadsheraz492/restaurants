@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" width="41.37" height="39.11" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 41.37 39.11">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: url(#linear-gradient-2);
+      }
+
+      .cls-2 {
+        fill: url(#linear-gradient-4);
+      }
+
+      .cls-3 {
+        fill: url(#linear-gradient-3);
+      }
+
+      .cls-4 {
+        fill: url(#linear-gradient);
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="-1.03" y1="7.43" x2="29.5" y2="44.69" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00d4d5"/>
+      <stop offset="1" stop-color="#0091eb"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="12.74" y1="-4.57" x2="43.27" y2="32.7" xlink:href="#linear-gradient"/>
+    <linearGradient id="linear-gradient-3" x1="17.59" y1="-6.2" x2="51.92" y2="35.7" xlink:href="#linear-gradient"/>
+    <linearGradient id="linear-gradient-4" x1="-1.68" y1="8.66" x2="28.22" y2="45.15" xlink:href="#linear-gradient"/>
+  </defs>
+  <g id="Layer_1-2" data-name="Layer 1">
+    <path class="cls-4" d="M5.77,38.11c-1.06-.67-1.91-1.55-2.56-2.63-.64-1.09-.97-2.3-.97-3.64v-8.04l-2.24-1.41v-6.19l2.24-1.3v-7.61c0-1.34.32-2.56.97-3.67.64-1.1,1.5-1.98,2.56-2.63,1.06-.65,2.22-.98,3.47-.98h2.51v6.52h-2.3c-.24,0-.46.1-.65.3s-.29.43-.29.68v9.02l-3.34,2.82,3.34,2.82v9.45c0,.29.1.53.29.73.19.2.41.3.65.3h2.3v6.46h-2.51c-1.25,0-2.41-.33-3.47-1.01Z"/>
+    <path class="cls-1" d="M29.63,39.11v-6.46h2.3c.28,0,.51-.1.7-.3.19-.2.29-.44.29-.73v-9.4l3.29-2.88-3.29-2.77V7.5c0-.25-.1-.48-.29-.68-.19-.2-.43-.3-.7-.3h-2.3V0h2.51c1.29,0,2.46.33,3.52.98,1.06.65,1.91,1.53,2.53,2.63.63,1.11.94,2.33.94,3.67v7.61l2.24,1.36v6.14l-2.24,1.47v7.99c0,1.34-.32,2.55-.97,3.64-.64,1.09-1.49,1.97-2.53,2.63-1.04.67-2.21,1.01-3.5,1.01h-2.51Z"/>
+    <rect class="cls-3" x="16.17" y=".06" width="18.31" height="6.36"/>
+    <rect class="cls-2" x="13.2" y="32.76" width="14.94" height="6.36"/>
+  </g>
+</svg>
