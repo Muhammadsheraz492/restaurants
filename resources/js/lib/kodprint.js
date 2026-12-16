@@ -341,121 +341,71 @@ body {
 /* =========================================================
    KITCHEN ITEMS
 
-   Ruled between items: a cook works down this list one line at
-   a time, and a hairline is what keeps a four-item ticket from
-   reading as one paragraph.
+   The receipt's item table — Item on the left, Qty on the right,
+   a solid rule under the heading and a dashed one between items —
+   without its Price and Total columns. Deal parts, add-ons and
+   notes sit under their item, smaller, as on the receipt.
    ========================================================= */
 
-.kot .kitem {
+.kot .khead {
     display: flex;
 
-    /*
-     * Not the default stretch: that made the quantity box grow
-     * to the full height of the row, so an item with three
-     * add-ons got a box four lines tall with the number floating
-     * in the middle of it. The box keeps its own size and sits at
-     * the top, level with the dish name beside it.
-     */
-    align-items: flex-start;
+    justify-content: space-between;
 
-    gap: 8px;
+    /* The ticket already draws a rule above the list; this is the
+       receipt's second rule, under the labels. */
+    border-bottom: var(--line);
 
-    padding:
-        6px
-        2px;
+    padding: 0 2px 6px;
 
-    border-bottom: 1px dotted #000;
+    font-size: var(--fs-sm);
 
-    page-break-inside:
-        avoid;
+    font-weight: var(--w-bold);
 
-    break-inside:
-        avoid;
+    line-height: 1.2;
 }
 
 
-/* The ticket already draws a solid rule after the item list, so
-   the last item drops its own — otherwise the two stack up as a
-   double line. A :last-of-type is no use here: the rule and the
-   footer are divs too, so the last .kitem is not the last div. */
+.kot .kitem {
+    padding: 6px 2px 5px;
+
+    border-bottom: 1px dashed #000;
+
+    page-break-inside: avoid;
+
+    break-inside: avoid;
+}
+
+
+/* The ticket draws a solid rule after the list; the last item
+   drops its own so the two do not stack. */
 .kot .kitem:not(:has(~ .kitem)) {
     border-bottom: 0;
 }
 
 
-/*
- * The quantity box.
- *
- * This is the single number the kitchen acts on, so it is the
- * biggest thing on the ticket and sits in its own ruled box at
- * the left edge, where the eye lands first. It grows with the
- * number rather than clipping it — "12" and "1.5" both happen —
- * and tabular figures keep a column of boxes the same width.
- */
-.kot .kitem .kno {
-    flex: none;
-
-    box-sizing: border-box;
-
-    /* A square that grows sideways for "12" or "1.5" but never
-       downwards, so every box on the ticket is the same height
-       however many add-ons the item carries. */
-    min-width: 34px;
-
-    height: 34px;
-
+.kot .kline {
     display: flex;
 
-    align-items: center;
+    align-items: flex-start;
 
-    justify-content: center;
+    justify-content: space-between;
 
-    padding:
-        0
-        5px;
-
-    border: var(--line-strong);
-
-    border-radius: 0;
-
-    background: #fff;
-
-    color: var(--ink);
-
-    font-size: var(--fs-lg);
-
-    font-weight: var(--w-bold);
-
-    font-variant-numeric: tabular-nums;
-
-    line-height: 1;
+    gap: 8px;
 }
 
 
-.kot .kitem .kbody {
+/* Set exactly as the receipt's item cell. */
+.kot .kname {
     flex: 1;
 
     min-width: 0;
-}
 
+    font-size: var(--fs-md);
 
-/*
- * The dish name is set to the same height as the box beside it,
- * so the two read as one line rather than as a heading with a
- * number parked next to it.
- */
-.kot .kname {
-    display: flex;
+    font-weight: var(--w-text);
 
-    align-items: center;
-
-    min-height: 34px;
-
-    font-size: var(--fs-lg);
-
-    font-weight: var(--w-bold);
-
-    line-height: 1.2;
+    line-height: 1.3;
 
     word-break: break-word;
 
@@ -463,80 +413,59 @@ body {
 }
 
 
-/*
- * Add-ons.
- *
- * They belong to the dish above, so they are set smaller and
- * tighter than it — at the same size they read as three more
- * dishes, which is what made an item with add-ons take up half
- * the ticket. The "+" hangs in the margin so the names line up
- * with each other rather than with the plus signs.
- */
-.kot .mod {
-    margin-left: 10px;
+.kot .kqty {
+    flex: none;
 
-    padding-left: 12px;
+    min-width: 26px;
 
-    text-indent: -12px;
+    text-align: right;
+
+    font-size: var(--fs-md);
+
+    font-weight: var(--w-text);
+
+    font-variant-numeric: tabular-nums;
+
+    line-height: 1.3;
+}
+
+
+/* Deal parts, halves and add-ons, as the receipt's sub-rows:
+   "- Margherita Pizza (Medium)". */
+.kot .ksub {
+    padding: 1px 0 0 10px;
 
     font-size: var(--fs-sm);
 
     font-weight: var(--w-text);
 
-    line-height: 1.35;
+    line-height: 1.25;
 }
 
 
-.kot .mod::before {
-    content: "+ ";
+/* An add-on or note belonging to a deal part, one step further in. */
+.kot .kin {
+    padding-left: 20px;
 }
 
 
-/* A note is an instruction rather than a description, so it keeps
-   the add-ons' indent but stays bold — it is the one thing under
-   a dish that is allowed to shout. */
-.kot .note {
-    margin-left: 10px;
-
-    margin-top: 2px;
-
-    padding-left: 12px;
-
-    text-indent: -12px;
+/* A note is an instruction, so it is the one line under a dish that
+   is allowed to stand out. */
+.kot .knote {
+    padding: 1px 0 0 10px;
 
     font-size: var(--fs-sm);
 
     font-weight: var(--w-bold);
 
-    line-height: 1.35;
+    text-transform: uppercase;
 
-    text-transform:
-        uppercase;
+    line-height: 1.25;
 }
 
 
-.kot .note::before {
+.kot .knote::before {
     content: "! ";
-}
-
-
-.kot .half {
-    margin-left: 10px;
-
-    padding-left: 12px;
-
-    text-indent: -12px;
-
-    font-size: var(--fs-sm);
-
-    font-weight: var(--w-text);
-
-    line-height: 1.35;
-}
-
-
-.kot .half::before {
-    content: "• ";
 }
 
 
@@ -768,121 +697,81 @@ export function buildKotBody(
     }
 
 
+    /*
+     * Laid out like the receipt's item table (Item | Qty), without its
+     * Price and Total columns: the kitchen never sees money. A deal is
+     * several order lines sharing a combo_line_key, each named
+     * "Deal · Part"; it prints as ONE row (the deal and how many) with
+     * its parts listed under it, as the receipt does.
+     */
+    const entries = [];
+    const dealAt = {};
+    for (const item of lines) {
+        const key = item.combo_line_key;
+        if (!key) {
+            entries.push(item);
+            continue;
+        }
+        if (dealAt[key] === undefined) {
+            dealAt[key] = entries.length;
+            entries.push({ deal: true, parts: [] });
+        }
+        entries[dealAt[key]].parts.push(item);
+    }
+
+    const splitName = (name) => {
+        const text = String(name || '');
+        const at = text.indexOf(' · ');
+        return at === -1 ? [null, text] : [text.slice(0, at), text.slice(at + 3)];
+    };
+
+    const modLines = (item, indent = false) =>
+        (item.modifiers || [])
+            .map((m) => `<div class="ksub${indent ? ' kin' : ''}">+ ${m.quantity > 1 ? `${m.quantity} x ` : ''}${escapeHtml(m.name)}</div>`)
+            .join('');
+
+    const noteLine = (item, indent = false) =>
+        item.notes ? `<div class="knote${indent ? ' kin' : ''}">${escapeHtml(item.notes)}</div>` : '';
+
+    const row = (name, qty, under) => `
+        <div class="kitem">
+            <div class="kline">
+                <span class="kname">${escapeHtml(name)}</span>
+                <span class="kqty">${escapeHtml(kotQty(qty))}</span>
+            </div>
+            ${under}
+        </div>
+    `;
+
     const rows =
-        lines
-            .map(
-                (item) => {
+        `<div class="khead"><span>Item</span><span>Qty</span></div>` +
+        entries
+            .map((entry) => {
+                if (entry.deal) {
+                    const first = entry.parts[0];
+                    const dealName = splitName(first.name)[0] || 'Deal';
+                    const count = Math.max(1, first.deal_quantity || 1);
 
-                    const modifiers =
-                        (
-                            item.modifiers ||
-                            []
-                        )
-                            .map(
-                                (modifier) => `
-                                    <div class="mod">
+                    const parts = entry.parts
+                        .map((part) => {
+                            // Per deal, as the receipt lists it: "2 x Shawarma
+                            // Duo" still reads "- 2 x Chicken Shawarma" under it.
+                            const each = Math.floor(part.quantity / count) || part.quantity;
+                            return `<div class="ksub">- ${each > 1 ? `${escapeHtml(kotQty(each))} x ` : ''}${escapeHtml(splitName(part.name)[1])}</div>`
+                                + modLines(part, true)
+                                + noteLine(part, true);
+                        })
+                        .join('');
 
-                                        ${
-                                            modifier.quantity > 1
-
-                                                ? `${modifier.quantity} x `
-
-                                                : ''
-                                        }
-
-                                        ${escapeHtml(
-                                            modifier.name
-                                        )}
-
-                                    </div>
-                                `
-                            )
-                            .join('');
-
-
-                    const halves =
-                        (
-                            item.halves ||
-                            []
-                        )
-                            .map(
-                                (half) => `
-                                    <div class="half">
-
-                                        ${escapeHtml(
-                                            half.name
-                                        )}
-
-                                    </div>
-                                `
-                            )
-                            .join('');
-
-
-                    const note =
-                        item.notes
-
-                            ? `
-                                <div class="note">
-
-                                    ${escapeHtml(
-                                        item.notes
-                                    )}
-
-                                </div>
-                            `
-
-                            : '';
-
-
-                    /*
-                     * The box carries the QUANTITY, not the line number.
-                     *
-                     * A cook reads this ticket to know how many of a thing to
-                     * make; which position it happened to occupy in the order
-                     * is of no use to anyone at the pass. With the count in
-                     * the box, the name no longer has to repeat it, so the
-                     * dish gets the whole line to itself.
-                     */
-                    return `
-                        <div class="kitem">
-
-                            <span class="kno">
-
-                                ${escapeHtml(
-                                    kotQty(
-                                        item.quantity
-                                    )
-                                )}
-
-                            </span>
-
-
-                            <div class="kbody">
-
-                                <div class="kname">
-
-                                    ${escapeHtml(
-                                        item.name
-                                    )}
-
-                                </div>
-
-
-                                ${modifiers}
-
-
-                                ${halves}
-
-
-                                ${note}
-
-                            </div>
-
-                        </div>
-                    `;
+                    return row(dealName, count, parts);
                 }
-            )
+
+                const halves = (entry.halves || [])
+                    .map((h) => `<div class="ksub">- ${escapeHtml(h.name)}</div>`)
+                    .join('');
+
+                return row(entry.name, entry.quantity, halves + modLines(entry) + noteLine(entry));
+            })
             .join('');
 
 

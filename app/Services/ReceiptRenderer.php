@@ -573,6 +573,34 @@ class ReceiptRenderer
      * @param  array<int, \App\Models\OrderItem>  $parts
      * @return array<string, mixed>
      */
+    /**
+     * How many of a deal one group of order lines is: each part's quantity
+     * over what ONE deal gives of it (a "Shawarma Duo" slot gives 2). Falls
+     * back to the parts' common factor when the deal has been deleted.
+     * Shared by the receipt and the kitchen ticket (order payload).
+     *
+     * @param  array<int, \App\Models\OrderItem>  $parts  lines with one combo_line_key
+     */
+    public function dealQuantity(array $parts): int
+    {
+        if ($parts === []) {
+            return 1;
+        }
+
+        $perDeal = [];
+        $combo = $parts[0]->combo?->loadMissing('slots.options');
+        foreach ($parts as $part) {
+            $slot = $combo?->slots->first(
+                fn ($s) => $s->options->contains('menu_item_variant_id', $part->variant_id),
+            );
+            $perDeal[$part->id] = max(1, (int) ($slot->quantity ?? 1));
+        }
+
+        return $combo
+            ? max(1, min(array_map(fn ($p) => intdiv((int) $p->quantity, $perDeal[$p->id]) ?: 1, $parts)))
+            : max(1, array_reduce($parts, fn ($g, $p) => $this->gcd($g, (int) $p->quantity), 0));
+    }
+
     protected function dealLine(array $parts, callable $fmt): array
     {
         $first = $parts[0];
@@ -584,20 +612,7 @@ class ReceiptRenderer
             ? strstr($first->name, ' · ', true)
             : ($first->combo?->name ?? 'Deal');
 
-        // How many deals: each part's quantity over what ONE deal gives of it
-        // (a "Shawarma Duo" slot gives 2). Falls back to the parts' common
-        // factor when the deal is gone.
-        $perDeal = [];
-        $combo = $first->combo?->loadMissing('slots.options');
-        foreach ($parts as $part) {
-            $slot = $combo?->slots->first(
-                fn ($s) => $s->options->contains('menu_item_variant_id', $part->variant_id),
-            );
-            $perDeal[$part->id] = max(1, (int) ($slot->quantity ?? 1));
-        }
-        $dealQty = $combo
-            ? max(1, min(array_map(fn ($p) => intdiv((int) $p->quantity, $perDeal[$p->id]) ?: 1, $parts)))
-            : max(1, array_reduce($parts, fn ($g, $p) => $this->gcd($g, (int) $p->quantity), 0));
+        $dealQty = $this->dealQuantity($parts);
 
         $own = 0;
         $total = 0;

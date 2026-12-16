@@ -748,6 +748,12 @@ class OrderController extends Controller
 
     protected function payload(Order $order): array
     {
+        $dealQty = $order->items
+            ->filter(fn ($i) => $i->combo_line_key && ! $i->is_voided)
+            ->groupBy('combo_line_key')
+            ->map(fn ($parts) => app(\App\Services\ReceiptRenderer::class)->dealQuantity($parts->values()->all()))
+            ->all();
+
         $order->loadMissing([
             'items.modifiers',
             'items.halves',
@@ -835,6 +841,9 @@ class OrderController extends Controller
                 'issued_at' => BusinessDayService::localTime($order->invoice->issued_at),
             ] : null,
             'items' => $order->items->map(fn($i) => [
+                // How many of its deal this line's group is, so the kitchen
+                // ticket can print "1 x Shawarma Duo" over its parts.
+                'deal_quantity' => $i->combo_line_key ? ($dealQty[$i->combo_line_key] ?? 1) : null,
                 'id' => $i->id,
                 'name' => $i->name,
                 'menu_item_id' => $i->menu_item_id,
