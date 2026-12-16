@@ -292,6 +292,13 @@ class ComboController extends Controller
     {
         $tenantId = $request->user()->tenant_id;
 
+        // An untouched photo comes back as the path already stored. Accept it
+        // as "no change" even if it predates the current path format, so
+        // saving an edit form without touching the photo never fails on it.
+        if ($combo && $combo->image !== null && $request->input('image') === $combo->image) {
+            $request->offsetUnset('image');
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255',
                 Rule::unique('combos', 'name')->where('tenant_id', $tenantId)->ignore($combo?->id)],

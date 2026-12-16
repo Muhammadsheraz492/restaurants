@@ -17,7 +17,11 @@ const pageContextKey = computed(() => {
         ? auth.user.current_branch_id
         : auth.user?.branch_id ?? null;
 
-    return `${route.fullPath}:${branchId ?? 'all'}`;
+    // The PATH, not the full path: list filters live in the query string, and
+    // keying on it rebuilt the page — reload, lost focus in the search box —
+    // on every keystroke. A different record (/menu-items/5 → /6) is a
+    // different path, so it still gets a fresh page.
+    return `${route.path}:${branchId ?? 'all'}`;
 });
 
 onMounted(() => {

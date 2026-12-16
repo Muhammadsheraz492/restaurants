@@ -645,12 +645,32 @@ class OrderService
         return [$tax ? (float) $tax->rate : 0.0, $tax ? (bool) $tax->is_inclusive : false];
     }
 
+    /** menu_item_id => how many active variants it has, for this request. */
+    protected array $activeVariantCounts = [];
+
+    /**
+     * The name printed on the order line, the kitchen slip and the receipt.
+     *
+     * The size only goes in brackets when there is a size to choose. A product
+     * sold one way prints as just its name — "Zinger Burger", not "Zinger
+     * Burger (Zinger Burger)" or "Zinger Burger (Regular)".
+     */
     protected function variantLabel(MenuItemVariant $variant): string
     {
         $item = $variant->menuItem?->name ?? 'Item';
-        $isDefaultName = strcasecmp($variant->name, 'regular') === 0;
+        $size = trim((string) $variant->name);
 
-        return $isDefaultName ? $item : "{$item} ({$variant->name})";
+        $onlyVariant = $variant->menu_item_id !== null
+            && ($this->activeVariantCounts[$variant->menu_item_id] ??= MenuItemVariant::query()
+                ->where('menu_item_id', $variant->menu_item_id)
+                ->where('is_active', true)
+                ->count()) <= 1;
+
+        $saysNothing = $size === ''
+            || strcasecmp($size, 'regular') === 0
+            || strcasecmp($size, trim($item)) === 0;
+
+        return $onlyVariant || $saysNothing ? $item : "{$item} ({$size})";
     }
     protected function assertEditable(Order $order): void
     {

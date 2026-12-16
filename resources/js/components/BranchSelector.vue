@@ -28,7 +28,10 @@ const currentId = computed(() => {
         : auth.user.branch_id ?? null;
 });
 const current = computed(() => branches.value.find((branch) => branch.id === currentId.value) || null);
-const canSwitch = computed(() => branches.value.length > 1);
+// Single-branch businesses don't need a switcher. Keep it only if such a user
+// is somehow in the "All Branches" view, so they can get back to their branch.
+const canSwitch = computed(() => branches.value.length > 1
+    || (branches.value.length === 1 && currentId.value === null));
 const canViewAll = computed(() => branches.value.length > 1 || !!auth.user?.is_admin);
 
 // A detail/form URL contains an id that may not exist in the newly selected
@@ -117,21 +120,10 @@ async function switchBranch(branchId) {
 </script>
 
 <template>
-    <div v-if="branches.length" ref="selector" class="relative min-w-0">
-        <div
-            v-if="!canSwitch"
-            class="flex min-w-0 items-center gap-2 rounded-md border text-sm"
-            :class="props.compact
-                ? 'h-10 w-10 shrink-0 justify-center px-0 sm:h-8 sm:w-auto sm:justify-start sm:px-2.5'
-                : 'h-8 px-3'"
-            :title="current?.name || (canViewAll ? 'All Branches' : 'Branch')"
-        >
-            <GitBranch class="size-4 shrink-0 text-muted-foreground" />
-            <span :class="props.compact ? 'hidden max-w-[150px] truncate sm:inline' : 'max-w-[150px] truncate'">{{ current?.name || 'Branch' }}</span>
-        </div>
-
+    <!-- A single-branch business has nothing to switch between, so the
+         header stays clean instead of showing a static "Main Branch" chip. -->
+    <div v-if="canSwitch" ref="selector" class="relative min-w-0">
         <button
-            v-else
             type="button"
             class="flex min-w-0 items-center gap-2 rounded-md border bg-background text-sm transition-colors hover:bg-muted disabled:cursor-wait disabled:opacity-60"
             :class="props.compact

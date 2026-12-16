@@ -71,7 +71,57 @@ class SettingsRolesQaFixesTest extends TestCase
         $this->assertNotContains('Thank you!', $texts);
     }
 
-    /* ---- SET-002 --------------------------------------------------------- */
+    public function test_the_receipt_prints_every_footer_line_in_order(): void
+    {
+        $this->actingAs($this->admin, 'user')->putJson('/api/v1/settings/appearance/receipt', [
+            'footer_lines' => ['Thank you for coming', '', 'Wi-Fi: guest / 12345', 'No refunds after 24h'],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.receipt.footer_lines', ['Thank you for coming', 'Wi-Fi: guest / 12345', 'No refunds after 24h'])
+            ->assertJsonPath('data.receipt.footer', 'Thank you for coming');
+
+        $footer = collect($this->previewRows())
+            ->where('section', 'footer')
+            ->pluck('text')
+            ->filter()
+            ->values()
+            ->all();
+
+        // The restaurant's lines, then the software credit to close the paper.
+        $this->assertSame(['Thank you for coming', 'Wi-Fi: guest / 12345', 'No refunds after 24h', config('pos.receipt.credit')], $footer);
+    }
+
+    public function test_the_software_credit_closes_every_receipt(): void
+    {
+        $credit = collect($this->previewRows())->where('field', 'credit')->values();
+
+        $this->assertCount(1, $credit);
+        $this->assertSame('Sheraian Limited +923149694668', $credit[0]['text']);
+        $this->assertSame('credit', $credit[0]['style']);
+    }
+
+    public function test_the_branch_name_can_be_left_off_the_receipt(): void
+    {
+        $branchRows = fn () => collect($this->previewRows())->where('field', 'branch')->count();
+
+        $this->assertSame(1, $branchRows(), 'The branch name prints by default.');
+
+        $this->actingAs($this->admin, 'user')
+            ->putJson('/api/v1/settings/appearance/receipt', ['show_branch' => false])
+            ->assertOk()
+            ->assertJsonPath('data.receipt.show_branch', false);
+
+        $this->assertSame(0, $branchRows());
+    }
+
+    public function test_footer_lines_are_capped_at_five(): void
+    {
+        $this->actingAs($this->admin, 'user')->putJson('/api/v1/settings/appearance/receipt', [
+            'footer_lines' => ['1', '2', '3', '4', '5', '6'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('footer_lines');
+    }
+
+    /* ---- SET-002--------------------------------------------------------- */
 
     public function test_the_sample_receipt_adds_up(): void
     {

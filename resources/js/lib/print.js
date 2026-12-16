@@ -544,6 +544,23 @@ export function receiptCss(accent = '#F2542D') {
 }
 
 
+/* Several sub-rows in a run (a deal's parts) sit close together;
+   only the last one keeps the gap before the next item. */
+.rcpt table.items tr.isub:has(+ tr.isub) td {
+    padding-bottom: 1px;
+}
+
+
+/* What came in a deal: indented under the deal's one price. */
+.rcpt table.items tr.isub.icomp td {
+    padding-left: 10px;
+}
+
+.rcpt table.items tr.isub.icomp td::before {
+    content: '- ';
+}
+
+
 /* The group that ends the table still closes the block off. */
 .rcpt table.items tbody tr.isub:last-child td {
     border-bottom: var(--line);
@@ -807,6 +824,32 @@ export function receiptCss(accent = '#F2542D') {
     font-weight: var(--w-bold);
 
     line-height: 1.35;
+}
+
+/* The software credit: small and dull, under the restaurant's own lines.
+   Regular weight and grey — a thermal head prints grey as a lighter,
+   dithered tone, so it reads as a signature rather than part of the bill. */
+.rcpt .foot-credit {
+    margin-top: 6px;
+
+    text-align: center;
+
+    font-size: 11px;
+
+    font-weight: var(--w-text);
+
+    color: #6b6b6b !important;
+
+    line-height: 1.3;
+}
+
+/* Further footer lines sit under the first, inside the same divider. */
+.rcpt .foot + .foot {
+    margin-top: 2px;
+
+    padding-top: 0;
+
+    border-top: 0;
 }
 
 
@@ -1273,7 +1316,7 @@ function renderItems(items) {
             ) {
 
                 return `
-                    <tr class="isub">
+                    <tr class="isub${d.component ? ' icomp' : ''}">
 
                         <td colspan="4">
 
@@ -1782,6 +1825,13 @@ function renderFooter(items) {
     return items
         .map((d) => {
 
+            if (d.kind === 'text' && d.style === 'credit') {
+
+                return d.text
+                    ? `<div class="foot-credit">${esc(d.text)}</div>`
+                    : '';
+            }
+
             if (d.kind === 'text') {
 
                 return d.text
@@ -2115,24 +2165,29 @@ function buildDocument(
 }
 
 
+/* The roll is 80mm but an 80mm thermal head prints only ~72mm of it
+   (576 dots), measured from its own left edge. Laid out 80mm wide,
+   the last few millimetres — invoice numbers, the Total column —
+   fell off the right of the paper. So the page stays 80mm and the
+   receipt is drawn inside the 72mm the head can reach. */
 html,
 body {
     margin: 0;
 
     padding: 0;
 
-    width: 80mm;
+    width: 72mm;
 
     background: #fff;
 }
 
 
 body {
-    width: 80mm;
+    width: 72mm;
 
     padding:
         3mm
-        4mm;
+        2mm;
 
     box-sizing:
         border-box;

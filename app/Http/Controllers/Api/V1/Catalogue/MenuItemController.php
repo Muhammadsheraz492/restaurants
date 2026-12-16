@@ -445,6 +445,13 @@ class MenuItemController extends Controller
         $required = $item ? 'sometimes' : 'required';
         $tenantId = $request->user()->tenant_id;
 
+        // An untouched photo comes back as the path already stored. Accept it
+        // as "no change" even if it predates the current path format, so
+        // saving an edit form without touching the photo never fails on it.
+        if ($item && $item->image !== null && $request->input('image') === $item->image) {
+            $request->offsetUnset('image');
+        }
+
         // One code, one product: a SKU may be shared inside this item (a lone
         // variant takes the item's own code) but never with another item or
         // another item's variant — aggregator mapping and reports key on it.

@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, onBeforeUnmount, onMounted } from 'vue';
+import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { Search, X, SlidersHorizontal } from 'lucide-vue-next';
 import SearchableSelect from '@/components/SearchableSelect.vue';
 import DatePicker from '@/components/DatePicker.vue';
@@ -20,9 +21,87 @@ const props = defineProps({
         type: String,
         default: 'inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-destructive sm:w-auto',
     },
+    // Keep the filters in the page address, so a refresh, a shared link or
+    // Back from a detail page lands on the same filtered list. `false` for a
+    // bar inside a dialog; a string to prefix the keys where one page holds
+    // several bars that use the same field names.
+    persist: { type: [Boolean, String], default: true },
 });
 
 const emit = defineEmits(['update:modelValue', 'change']);
+
+/* ---- Filters in the address -------------------------------------------- */
+const route = useRoute();
+const router = useRouter();
+const persisting = props.persist !== false;
+const prefix = typeof props.persist === 'string' && props.persist ? `${props.persist}_` : '';
+const queryKey = (field) => prefix + field.key;
+
+// What the page starts with. Only values that differ from these go into the
+// address, so an untouched list keeps a clean URL — and a toggle that starts
+// ON can still be saved as switched off.
+const defaults = { ...props.modelValue };
+
+function encode(field, value) {
+    if (field.type === 'toggle' || typeof value === 'boolean') return value ? '1' : '0';
+
+    return String(value ?? '');
+}
+
+function decode(field, raw) {
+    const text = String(Array.isArray(raw) ? raw[0] ?? '' : raw ?? '');
+    const initial = defaults[field.key];
+
+    if (field.type === 'toggle' || typeof initial === 'boolean') return text === '1' || text === 'true';
+    if (typeof initial === 'number' && text !== '' && !Number.isNaN(Number(text))) return Number(text);
+
+    return text;
+}
+
+// Restore before the page's first load: a child is set up before its
+// parent's onMounted runs, and the parent's v-model applies this at once.
+if (persisting) {
+    const restored = {};
+    for (const field of props.fields) {
+        const raw = route.query[queryKey(field)];
+        if (raw !== undefined) restored[field.key] = decode(field, raw);
+    }
+    if (Object.keys(restored).length) {
+        emit('update:modelValue', { ...props.modelValue, ...restored });
+    }
+}
+
+let urlTimer = null;
+function writeQuery() {
+    const query = { ...route.query };
+    let changed = false;
+
+    for (const field of props.fields) {
+        const key = queryKey(field);
+        const value = props.modelValue[field.key];
+        const same = encode(field, value) === encode(field, defaults[field.key]);
+        const next = same ? undefined : encode(field, value);
+
+        if (query[key] !== next) {
+            changed = true;
+            if (next === undefined) delete query[key];
+            else query[key] = next;
+        }
+    }
+
+    // replace, not push: filtering is not a page the Back button should step through.
+    if (changed) router.replace({ query, hash: route.hash }).catch(() => {});
+}
+
+if (persisting) {
+    watch(
+        () => props.fields.map((f) => props.modelValue[f.key]),
+        () => {
+            clearTimeout(urlTimer);
+            urlTimer = setTimeout(writeQuery, 150);
+        },
+    );
+}
 
 const searchFields = computed(() => props.fields.filter((f) => f.type === 'search'));
 const otherFields = computed(() => props.fields.filter((f) => f.type !== 'search'));
@@ -43,6 +122,7 @@ let timer = null;
 const root = ref(null);
 onBeforeUnmount(() => {
     clearTimeout(timer);
+    clearTimeout(urlTimer);
     unregisterExporter(root.value);
 });
 function exportFilters() {

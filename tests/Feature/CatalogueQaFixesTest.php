@@ -93,6 +93,35 @@ class CatalogueQaFixesTest extends TestCase
         $this->actingAs($this->user, 'user')->putJson("/api/v1/catalogue/taxes/{$tax->id}", ['name' => 'QA-GST 16%', 'rate' => 17])->assertOk();
     }
 
+    public function test_saving_unchanged_with_an_older_photo_path_is_accepted(): void
+    {
+        $itemId = $this->menuItem(['name' => 'QA-Photo Burger', 'variants' => [['name' => 'Regular', 'price' => 50000]]])->json('data.id');
+        $variant = MenuItemVariant::where('menu_item_id', $itemId)->firstOrFail();
+        $comboId = $this->send('pricing/combos', [
+            'name' => 'QA-Photo Meal', 'price' => 50000, 'is_active' => true,
+            'slots' => [['name' => 'Main', 'min_choices' => 1, 'max_choices' => 1, 'quantity' => 1,
+                'options' => [['menu_item_variant_id' => $variant->id, 'price_delta' => 0]]]],
+        ])->assertCreated()->json('data.id');
+
+        // A path the upload endpoint would not issue today (hyphens).
+        \DB::table('combos')->where('id', $comboId)->update(['image' => 'combos/demo-old-photo.jpg']);
+        \DB::table('menu_items')->where('id', $itemId)->update(['image' => 'menu/demo-old-photo.jpg']);
+
+        $put = fn (string $uri, array $data) => $this->actingAs($this->user, 'user')->putJson("/api/v1/{$uri}", $data);
+
+        // Re-sent as it is: no change, no error, photo kept.
+        $put("pricing/combos/{$comboId}", [
+            'name' => 'QA-Photo Meal', 'price' => 50000, 'image' => 'combos/demo-old-photo.jpg',
+        ])->assertOk();
+        $this->assertSame('combos/demo-old-photo.jpg', \DB::table('combos')->where('id', $comboId)->value('image'));
+        $put("catalogue/menu-items/{$itemId}", ['name' => 'QA-Photo Burger', 'image' => 'menu/demo-old-photo.jpg'])->assertOk();
+        $this->assertSame('menu/demo-old-photo.jpg', \DB::table('menu_items')->where('id', $itemId)->value('image'));
+
+        // A different arbitrary path is still refused.
+        $put("pricing/combos/{$comboId}", ['name' => 'QA-Photo Meal', 'price' => 50000, 'image' => '../../etc/passwd'])
+            ->assertStatus(422)->assertJsonValidationErrors('image');
+    }
+
     /* ---- CAT-004 --------------------------------------------------------- */
 
     public function test_a_dimension_has_one_base_unit(): void

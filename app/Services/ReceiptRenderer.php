@@ -49,8 +49,22 @@ class ReceiptRenderer
         $taxSplit = $this->bills->totals($order->items->where('is_voided', false), (int) $order->discount_total, (int) $order->delivery_fee);
 
         $lines = [];
+        // The parts of each deal, gathered by the key that ties them together.
+        // A deal is stored as one order line per part so each part keeps its
+        // own recipe and stock, but on paper it is ONE thing the guest bought.
+        $deals = [];
         foreach ($order->items as $item) {
             $qty = (int) $item->quantity;
+
+            if ($item->combo_line_key) {
+                if (! isset($deals[$item->combo_line_key])) {
+                    // Hold its place, so the deal prints where it was rung up.
+                    $lines[] = ['__deal' => $item->combo_line_key];
+                }
+                $deals[$item->combo_line_key][] = $item;
+
+                continue;
+            }
 
             // An add-on is priced money the guest is paying for, so it gets its
             // own line with its own total rather than a bare "+ 7up" hanging
@@ -97,6 +111,11 @@ class ReceiptRenderer
                 ])->values()->all(),
             ];
         }
+
+        $lines = array_map(
+            fn (array $line) => isset($line['__deal']) ? $this->dealLine($deals[$line['__deal']], $fmt) : $line,
+            $lines,
+        );
 
         $payments = $order->payments->map(function ($p) use ($fmt) {
             $code = $p->paymentMethod?->code;
@@ -217,7 +236,7 @@ class ReceiptRenderer
                 'number' => $order->invoice?->fiscal_number,
                 'qr' => $order->invoice?->fiscal_qr,
             ],
-            'footer' => $this->branding->receipt($order->tenant_id, $order->branch_id)['footer'],
+            ...$this->footerOf($order->tenant_id, $order->branch_id),
         ];
     }
 
@@ -265,7 +284,7 @@ class ReceiptRenderer
 
         return [
             'business' => $business,
-            'branch' => ($branchName && $branchName !== $business) ? $branchName : null,
+            'branch' => ($settings['show_branch'] && $branchName && $branchName !== $business) ? $branchName : null,
             'address' => $settings['show_address'] ? $branch?->address : null,
             'phone' => $settings['show_phone'] ? $branch?->phone : null,
             'lines' => $settings['header_lines'],
@@ -387,7 +406,7 @@ class ReceiptRenderer
             ],
             'credit' => null,
             'fiscal' => ['enabled' => false, 'number' => null, 'qr' => null],
-            'footer' => $this->branding->receipt($branch?->tenant_id, $branch?->id)['footer'],
+            ...$this->footerOf($branch?->tenant_id, $branch?->id),
         ];
     }
 
@@ -540,5 +559,111 @@ class ReceiptRenderer
         }
 
         return $rows;
+    }
+
+    /**
+     * One receipt line for a deal: its name, how many, and what it cost —
+     * the parts listed under it without prices.
+     *
+     * Each part is stored with its SHARE of the deal price (950 + 647.73 +
+     * 302.27 for a Rs 1,900 deal). Those shares are bookkeeping for food cost
+     * and reports; printed, they read as three odd prices the guest never
+     * agreed to. Paid add-ons on a part keep their own priced lines.
+     *
+     * @param  array<int, \App\Models\OrderItem>  $parts
+     * @return array<string, mixed>
+     */
+    protected function dealLine(array $parts, callable $fmt): array
+    {
+        $first = $parts[0];
+
+        // The deal's name as it was sold, from the snapshot on the line
+        // ("Pizza & Pasta Night · Spaghetti Bolognese"), so a deal renamed or
+        // deleted since still reprints as the guest bought it.
+        $name = str_contains($first->name, ' · ')
+            ? strstr($first->name, ' · ', true)
+            : ($first->combo?->name ?? 'Deal');
+
+        // How many deals: each part's quantity over what ONE deal gives of it
+        // (a "Shawarma Duo" slot gives 2). Falls back to the parts' common
+        // factor when the deal is gone.
+        $perDeal = [];
+        $combo = $first->combo?->loadMissing('slots.options');
+        foreach ($parts as $part) {
+            $slot = $combo?->slots->first(
+                fn ($s) => $s->options->contains('menu_item_variant_id', $part->variant_id),
+            );
+            $perDeal[$part->id] = max(1, (int) ($slot->quantity ?? 1));
+        }
+        $dealQty = $combo
+            ? max(1, min(array_map(fn ($p) => intdiv((int) $p->quantity, $perDeal[$p->id]) ?: 1, $parts)))
+            : max(1, array_reduce($parts, fn ($g, $p) => $this->gcd($g, (int) $p->quantity), 0));
+
+        $own = 0;
+        $total = 0;
+        $discount = 0;
+        $components = [];
+        $modifiers = [];
+        foreach ($parts as $part) {
+            $own += (int) $part->unit_price * (int) $part->quantity;
+            $total += (int) $part->line_total;
+            $discount += (int) $part->line_discount;
+
+            $partName = str_contains($part->name, ' · ') ? substr(strstr($part->name, ' · '), strlen(' · ')) : $part->name;
+            $components[] = [
+                // Per deal, so "2 x Shawarma Duo" lists "1 x …" under it as the
+                // guest would count it, not the kitchen's total.
+                'quantity' => intdiv((int) $part->quantity, $dealQty) ?: (int) $part->quantity,
+                'name' => $partName,
+            ];
+
+            foreach ($part->modifiers as $m) {
+                $count = $m->lineQuantity($part);
+                $value = (int) $m->price_delta * $count;
+                $modifiers[] = [
+                    'name' => $m->name,
+                    'quantity' => $count,
+                    'price_delta' => $value,
+                    'line_total_formatted' => $fmt($value),
+                ];
+            }
+        }
+
+        $unit = intdiv($own, $dealQty);
+
+        return [
+            'name' => $name,
+            'quantity' => $dealQty,
+            'unit_price' => $unit,
+            'unit_price_formatted' => $fmt($unit),
+            'line_total' => $total,
+            'line_total_formatted' => $fmt($total),
+            'own_total' => $own,
+            'own_total_formatted' => $fmt($own),
+            'line_discount' => $discount,
+            'line_discount_formatted' => $fmt($discount),
+            'modifiers' => $modifiers,
+            'halves' => [],
+            'components' => $components,
+            'is_deal' => true,
+        ];
+    }
+
+    private function gcd(int $a, int $b): int
+    {
+        return $b === 0 ? $a : $this->gcd($b, $a % $b);
+    }
+
+    /**
+     * The receipt's closing lines for a branch: the list, plus the first line
+     * as `footer` for anything still reading the single value.
+     *
+     * @return array{footer: string, footer_lines: array<int, string>}
+     */
+    protected function footerOf(?int $tenantId, ?int $branchId): array
+    {
+        $settings = $this->branding->receipt($tenantId, $branchId);
+
+        return ['footer' => $settings['footer'], 'footer_lines' => $settings['footer_lines']];
     }
 }

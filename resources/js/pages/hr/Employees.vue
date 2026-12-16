@@ -202,7 +202,6 @@ function date(value) {
                 :columns="columns"
                 :rows="filteredRows"
                 :loading="loading"
-                max-height="max-h-[32rem]"
                 :page-size="25"
                 :page-sizes="[25, 50, 100]"
                 item-label="employees"

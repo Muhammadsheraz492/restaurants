@@ -718,7 +718,7 @@ const commissionColumns = [
                     <KpiCard label="Recovered" :value="advances.totals.recovered || 0" money tone="success" :icon="Wallet" :loading="advances.loading" />
                 </KpiGrid>
 
-                <FilterBar v-model="advanceFilters" :fields="advanceFilterFields" @change="loadAdvances" />
+                <FilterBar v-model="advanceFilters" :fields="advanceFilterFields" persist="adv" @change="loadAdvances" />
 
                 <DataTable
                     :columns="advanceColumns"
@@ -793,7 +793,7 @@ const commissionColumns = [
                     <KpiCard label="On the payslip" :value="components.rows.filter((c) => c.is_active).length" tone="info" :icon="Layers" sub="Active components" :loading="components.loading" />
                 </KpiGrid>
 
-                <FilterBar v-model="componentFilters" :fields="componentFilterFields" />
+                <FilterBar v-model="componentFilters" :fields="componentFilterFields" persist="comp" />
 
                 <DataTable
                     :columns="componentColumns"
@@ -860,7 +860,7 @@ const commissionColumns = [
                     <KpiCard label="Paid" :value="commissions.totals.paid || 0" money tone="success" :icon="Wallet" :loading="commissions.loading" />
                 </KpiGrid>
 
-                <FilterBar v-model="commissionFilters" :fields="commissionFilterFields" @change="loadCommissions" />
+                <FilterBar v-model="commissionFilters" :fields="commissionFilterFields" persist="comm" @change="loadCommissions" />
 
                 <DataTable
                     :columns="commissionColumns"

@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @unless (config('app.search_indexing'))
+    <meta name="robots" content="noindex, nofollow">
+    @endunless
     {{-- The router rewrites these per screen (resources/js/lib/pageMeta.js);
          what is here is what a crawler or a slow load sees first. --}}
     <title>{{ config('app.name', 'Restaurant POS') }}</title>

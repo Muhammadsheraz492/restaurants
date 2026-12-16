@@ -79,6 +79,13 @@ return [
     |
     */
 
+    /*
+    | Search engines. Off: every response carries "X-Robots-Tag: noindex,
+    | nofollow" and the page a robots meta tag, so Google & co. don't list
+    | the site. Set SEARCH_INDEXING=true when it should be findable.
+    */
+    'search_indexing' => (bool) env('SEARCH_INDEXING', false),
+
     'locale' => env('APP_LOCALE', 'en'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),

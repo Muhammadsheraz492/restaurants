@@ -85,24 +85,26 @@ function combinedCss() {
 }
 
 
+/* Drawn inside the ~72mm an 80mm thermal head can print, so nothing
+   runs off the right edge of the slip (see print.js). */
 html,
 body {
     margin: 0;
 
     padding: 0;
 
-    width: 80mm;
+    width: 72mm;
 
     background: #fff;
 }
 
 
 body {
-    width: 80mm;
+    width: 72mm;
 
     padding:
         3mm
-        4mm;
+        2mm;
 
     box-sizing:
         border-box;

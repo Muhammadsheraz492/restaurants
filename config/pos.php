@@ -29,6 +29,10 @@ return [
         'width' => 48,          // characters per line for an 80mm printer
         'currency' => 'Rs',
         'footer' => env('POS_RECEIPT_FOOTER', 'Thank you!'),
+        // The software credit printed in small type under every customer
+        // receipt. Set by the vendor, not the restaurant: it is not on the
+        // Appearance screen. An empty value prints nothing.
+        'credit' => env('POS_RECEIPT_CREDIT', 'Sheraian Limited +923149694668'),
     ],
 
     /*

@@ -60,6 +60,8 @@ import {
     Armchair,
     MapPin,
     MapPinHouse,
+    ChevronLeft,
+    ChevronRight,
 } from "lucide-vue-next";
 import { autoHideRef } from '@/lib/autoHide';
 
@@ -71,6 +73,54 @@ const menu = ref({ categories: [], uncategorized: [] });
 const methods = ref([]);
 const activeCat = ref("all");
 const itemSearch = ref("");
+
+/*
+ * The category strip scrolls sideways with no visible bar. Arrow buttons and
+ * a soft fade appear on whichever side still has pills hidden, a mouse wheel
+ * scrolls it sideways, and the picked pill is brought into view.
+ */
+const catStrip = ref(null);
+const catMore = ref({ left: false, right: false });
+function measureCats() {
+    const el = catStrip.value;
+    if (!el) return;
+    catMore.value = {
+        left: el.scrollLeft > 2,
+        right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2,
+    };
+}
+function scrollCats(direction) {
+    const el = catStrip.value;
+    if (!el) return;
+    el.scrollBy({ left: direction * Math.max(160, el.clientWidth * 0.7), behavior: "smooth" });
+}
+function wheelCats(e) {
+    const el = catStrip.value;
+    // Only a vertical wheel is turned sideways; a touchpad's own sideways
+    // swipe already scrolls the strip.
+    if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+    e.preventDefault();
+    el.scrollLeft += e.deltaY;
+}
+let catResize = null;
+watch(catStrip, (el, _old, onCleanup) => {
+    if (!el) return;
+    catResize = new ResizeObserver(measureCats);
+    catResize.observe(el);
+    // The pills arrive with the menu, after the strip itself.
+    const content = new MutationObserver(() => nextTick(measureCats));
+    content.observe(el, { childList: true });
+    measureCats();
+    onCleanup(() => {
+        catResize?.disconnect();
+        content.disconnect();
+    });
+});
+watch(activeCat, () => nextTick(() => {
+    catStrip.value
+        ?.querySelector('[data-active-cat="true"]')
+        ?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+}));
 
 const session = ref(null);
 const hasSession = computed(() => session.value?.status === "open");
@@ -387,11 +437,25 @@ const allItems = computed(() => [
     ...menu.value.categories.flatMap((c) => c.items),
     ...(menu.value.uncategorized || []),
 ]);
+/**
+ * The line name, by the same rule as OrderService::variantLabel: the size is
+ * only bracketed when the product has more than one to choose from and the
+ * size actually says something ("Regular" or the product's own name do not).
+ */
+function variantLabel(it, v) {
+    const size = String(v.name ?? '').trim();
+    const saysNothing = !size
+        || size.toLowerCase() === 'regular'
+        || size.toLowerCase() === String(it.name ?? '').trim().toLowerCase();
+
+    return (it.variants?.length ?? 0) <= 1 || saysNothing ? it.name : `${it.name} (${size})`;
+}
+
 const variantIndex = computed(() =>
     allItems.value.flatMap((it) =>
         it.variants.map((v) => ({
             id: v.id,
-            label: `${it.name} (${v.name})`,
+            label: variantLabel(it, v),
             price: v.price,
             // A line is taxed by its item's tax — see OrderService::taxFor.
             tax_id: it.tax_id ?? null,
@@ -2679,25 +2743,62 @@ async function resumeOrder(orderId, opts = {}) {
                             <span v-if="combos.length" class="tabular-nums opacity-70">{{ combos.length }}</span>
                         </button>
 
-                        <!-- Categories as pills, each with its item count. -->
-                        <div class="scrollbar-hide flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-                            <button
-                                v-for="c in categoryPills"
-                                :key="c.value"
-                                type="button"
-                                class="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold shadow-sm transition-all"
-                                :class="String(activeCat) === String(c.value)
-                                    ? 'border-primary bg-primary text-primary-foreground'
-                                    : 'border-foreground/15 bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'"
-                                @click="activeCat = c.value"
+                        <!-- Categories as pills, each with its item count. The
+                             strip scrolls with no bar; arrows and a fade show
+                             only on a side that still hides pills. -->
+                        <div class="relative flex min-w-0 flex-1 items-center">
+                            <div
+                                ref="catStrip"
+                                class="scrollbar-hide flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scroll-smooth py-0.5"
+                                @scroll.passive="measureCats"
+                                @wheel="wheelCats"
                             >
-                                <LayoutGrid v-if="c.value === 'all'" class="size-3.5" />
-                                {{ c.label }}
-                                <span
-                                    class="rounded px-1.5 text-[10px] font-bold leading-4 tabular-nums"
-                                    :class="String(activeCat) === String(c.value) ? 'bg-white/20' : 'bg-muted'"
-                                >{{ c.count }}</span>
-                            </button>
+                                <button
+                                    v-for="c in categoryPills"
+                                    :key="c.value"
+                                    type="button"
+                                    :data-active-cat="String(activeCat) === String(c.value)"
+                                    class="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold shadow-sm transition-all"
+                                    :class="String(activeCat) === String(c.value)
+                                        ? 'border-primary bg-primary text-primary-foreground'
+                                        : 'border-foreground/15 bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'"
+                                    @click="activeCat = c.value"
+                                >
+                                    <LayoutGrid v-if="c.value === 'all'" class="size-3.5" />
+                                    {{ c.label }}
+                                    <span
+                                        class="rounded px-1.5 text-[10px] font-bold leading-4 tabular-nums"
+                                        :class="String(activeCat) === String(c.value) ? 'bg-white/20' : 'bg-muted'"
+                                    >{{ c.count }}</span>
+                                </button>
+                            </div>
+
+                            <div
+                                v-if="catMore.left"
+                                class="pointer-events-none absolute inset-y-0 left-0 flex w-14 items-center bg-gradient-to-r from-card via-card/90 to-transparent"
+                            >
+                                <button
+                                    type="button"
+                                    class="pointer-events-auto grid size-8 place-items-center rounded-full border border-foreground/15 bg-card text-muted-foreground shadow-md transition hover:border-primary/50 hover:text-primary"
+                                    aria-label="Earlier categories"
+                                    @click="scrollCats(-1)"
+                                >
+                                    <ChevronLeft class="size-4" />
+                                </button>
+                            </div>
+                            <div
+                                v-if="catMore.right"
+                                class="pointer-events-none absolute inset-y-0 right-0 flex w-14 items-center justify-end bg-gradient-to-l from-card via-card/90 to-transparent"
+                            >
+                                <button
+                                    type="button"
+                                    class="pointer-events-auto grid size-8 place-items-center rounded-full border border-foreground/15 bg-card text-muted-foreground shadow-md transition hover:border-primary/50 hover:text-primary"
+                                    aria-label="More categories"
+                                    @click="scrollCats(1)"
+                                >
+                                    <ChevronRight class="size-4" />
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2710,7 +2811,7 @@ async function resumeOrder(orderId, opts = {}) {
                 </p>
                 <div
                     v-else
-                    class="grid content-start grid-cols-3 gap-2 overflow-y-auto p-0.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
+                    class="app-scrollbar grid auto-rows-max content-start grid-cols-3 gap-2 overflow-y-auto p-0.5 pr-1 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8"
                 >
                     <button
                         v-for="it in visibleItems"
@@ -2906,7 +3007,7 @@ async function resumeOrder(orderId, opts = {}) {
                 <!-- Cart Items. One line per item — name, quantity, price and
                      remove side by side — newest at the top, where the eye
                      lands after a tap. Add-ons ride along under the name. -->
-                <div class="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+                <div class="app-scrollbar flex-1 space-y-1.5 overflow-y-auto p-2.5">
                     <div
                         v-if="!cart.length && !hasFired"
                         class="flex flex-col items-center justify-center py-16 text-center text-muted-foreground"

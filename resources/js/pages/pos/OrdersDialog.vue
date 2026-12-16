@@ -468,7 +468,7 @@ const historyColumns = [
                             <KpiCard label="Waiting longest" :value="liveKpis.oldest ? `${liveKpis.oldest} min` : '—'" sub="Since the order was started" :icon="Timer" :tone="liveKpis.oldest > 45 ? 'danger' : 'muted'" :loading="loading" />
                         </KpiGrid>
 
-                        <FilterBar v-model="liveFilters" :fields="liveFields" />
+                        <FilterBar v-model="liveFilters" :fields="liveFields" :persist="false" />
                     </div>
 
                     <div class="min-h-0 flex-1 overflow-y-auto p-3">
@@ -587,7 +587,7 @@ const historyColumns = [
                         <!-- The shared filter bar: on a phone the dates and the
                              status fold behind a "Filters" button, like every
                              other list in the app. -->
-                        <FilterBar v-model="historyFilters" :fields="historyFields" @change="loadHistory" />
+                        <FilterBar v-model="historyFilters" :fields="historyFields" :persist="false" @change="loadHistory" />
                     </div>
 
                     <div class="min-h-0 flex-1 overflow-y-auto p-3">

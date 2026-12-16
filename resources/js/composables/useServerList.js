@@ -1,4 +1,6 @@
 import { reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import { loadPageSize, savePageSize } from '@/lib/pageSizePref';
 
 /**
  * A list the SERVER pages — the counterpart of usePaged for screens whose
@@ -12,7 +14,13 @@ import { reactive, ref } from 'vue';
  * kept in `list.body`, so a screen still reads its KPIs and counts from meta.
  * A filter change calls `list.reload()` to start again at page 1.
  */
-export function useServerList(fetcher, { perPage = 25 } = {}) {
+export function useServerList(fetcher, { perPage = 25, key = 'list' } = {}) {
+    // The viewer's "N per page" survives a refresh (see pageSizePref).
+    const route = useRoute();
+    const sizeScope = route ? `${route.path}|server:${key}` : null;
+    const defaultPerPage = perPage;
+    perPage = loadPageSize(sizeScope, perPage);
+
     const rows = ref([]);
     const body = ref(null);
     const loading = ref(false);
@@ -53,6 +61,7 @@ export function useServerList(fetcher, { perPage = 25 } = {}) {
             sort: 'sort' in next ? next.sort : state.sort,
             dir: next.dir ?? state.dir,
         });
+        if (next.perPage) savePageSize(sizeScope, state.perPage, defaultPerPage);
         return load();
     }
 

@@ -15,7 +15,7 @@ use App\Support\TenantContext;
  * are used:
  *
  *   branding → { business_name, logo_path, primary_color, accent_color }
- *   receipt  → { header_lines[], footer, show_logo, show_address, show_phone }
+ *   receipt  → { header_lines[], footer_lines[], footer, show_logo, show_branch, show_address, show_phone }
  *
  * Colours are stored as plain #RRGGBB because that is what a colour picker
  * speaks. The SPA converts them to the HSL triples the CSS variables want, so
@@ -76,8 +76,15 @@ class BrandingService
                 (array) ($stored['header_lines'] ?? []),
                 fn ($line) => trim((string) $line) !== '',
             )),
-            'footer' => $stored['footer'] ?? (string) config('pos.receipt.footer', 'Thank you!'),
+            // Each footer line prints on its own row. Older settings stored a
+            // single `footer` string, so that becomes the one line when no
+            // list was ever saved. `footer` stays as the first line for
+            // anything still reading the single value.
+            'footer_lines' => $footerLines = $this->footerLines($stored),
+            'footer' => $footerLines[0] ?? '',
             'show_logo' => (bool) ($stored['show_logo'] ?? true),
+            // A one-branch restaurant has no use for "Main Branch" under its name.
+            'show_branch' => (bool) ($stored['show_branch'] ?? true),
             'show_address' => (bool) ($stored['show_address'] ?? true),
             'show_phone' => (bool) ($stored['show_phone'] ?? true),
         ];
@@ -121,15 +128,45 @@ class BrandingService
     {
         $current = $this->read(self::KEY_RECEIPT, null, $branchId);
 
-        foreach (['header_lines', 'footer', 'show_logo', 'show_address', 'show_phone'] as $key) {
+        foreach (['header_lines', 'footer', 'footer_lines', 'show_logo', 'show_branch', 'show_address', 'show_phone'] as $key) {
             if (array_key_exists($key, $values)) {
                 $current[$key] = $values[$key];
             }
         }
 
+        // Keep the list and the single value in step, whichever was sent.
+        if (array_key_exists('footer_lines', $values)) {
+            $current['footer_lines'] = $this->cleanLines($values['footer_lines']);
+            $current['footer'] = $current['footer_lines'][0] ?? '';
+        } elseif (array_key_exists('footer', $values)) {
+            $current['footer_lines'] = $this->cleanLines([$values['footer']]);
+        }
+
         $this->write(self::KEY_RECEIPT, $current, $branchId);
 
         return $this->receipt(null, $branchId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $stored
+     * @return array<int, string>
+     */
+    protected function footerLines(array $stored): array
+    {
+        if (array_key_exists('footer_lines', $stored) && is_array($stored['footer_lines'])) {
+            return $this->cleanLines($stored['footer_lines']);
+        }
+
+        return $this->cleanLines([$stored['footer'] ?? (string) config('pos.receipt.footer', 'Thank you!')]);
+    }
+
+    /** @return array<int, string> */
+    protected function cleanLines(mixed $lines): array
+    {
+        return array_values(array_filter(
+            array_map(fn ($line) => trim((string) $line), (array) $lines),
+            fn ($line) => $line !== '',
+        ));
     }
 
     /** Put the colours back to the shipped palette, keeping the logo. */

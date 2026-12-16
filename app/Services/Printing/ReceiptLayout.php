@@ -158,6 +158,17 @@ class ReceiptLayout
                 $d[] = $this->tag($this->text('   '.($half['name'] ?? '')), 'items', ['sub' => true]);
             }
 
+            // What came in a deal: listed under it, unpriced — the deal's one
+            // price above is what the guest paid for all of it.
+            foreach (($item['components'] ?? []) as $part) {
+                $partQty = (int) ($part['quantity'] ?? 1);
+                $d[] = $this->tag(
+                    $this->text('   '.($partQty > 1 ? "{$partQty} x " : '').($part['name'] ?? '')),
+                    'items',
+                    ['sub' => true, 'component' => true],
+                );
+            }
+
             // An add-on the guest is paying for reads as its own product line,
             // with its own count and its own money.
             foreach (($item['modifiers'] ?? []) as $mod) {
@@ -296,8 +307,24 @@ class ReceiptLayout
                 $d[] = $this->tag(['kind' => 'qr', 'data' => (string) $fiscal['qr']], 'fiscal');
             }
         }
+        // Footer lines, one row each. Payloads queued before footers became a
+        // list carry only `footer`, so that is the single line for them.
+        $footerLines = array_key_exists('footer_lines', $p)
+            ? (array) $p['footer_lines']
+            : [(string) ($p['footer'] ?? 'Thank you!')];
         $d[] = $this->tag($this->text('', 'center'), 'footer');
-        $d[] = $this->tag($this->text((string) ($p['footer'] ?? 'Thank you!'), 'center'), 'footer', ['field' => 'footer']);
+        foreach ($footerLines as $line) {
+            if (trim((string) $line) === '') {
+                continue;
+            }
+            $d[] = $this->tag($this->text((string) $line, 'center'), 'footer', ['field' => 'footer']);
+        }
+        // The software credit, in small type under everything the restaurant
+        // wrote. It comes from config, so the Appearance screen cannot edit it.
+        $credit = trim((string) config('pos.receipt.credit', ''));
+        if ($credit !== '') {
+            $d[] = $this->tag($this->text($credit, 'center'), 'footer', ['style' => 'credit', 'field' => 'credit']);
+        }
         $d[] = ['kind' => 'feed', 'lines' => 2];
         $d[] = ['kind' => 'cut'];
 

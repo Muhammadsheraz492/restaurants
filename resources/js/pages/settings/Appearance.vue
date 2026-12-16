@@ -41,7 +41,7 @@ const error = autoHideRef('');
 const notice = autoHideRef('');
 
 const branding = ref({ business_name: '', logo_path: null, logo_url: null, primary_color: '#F2542D', accent_color: '#F2542D' });
-const receipt = ref({ header_lines: [], footer: '', show_logo: true, show_address: true, show_phone: true });
+const receipt = ref({ header_lines: [], footer_lines: [], footer: '', show_logo: true, show_branch: true, show_address: true, show_phone: true });
 const defaults = ref({ primary_color: '#F2542D', accent_color: '#F2542D' });
 
 // What was on the server when the screen opened. If the user walks away without
@@ -68,7 +68,7 @@ async function load() {
     try {
         const data = await SettingsApi.appearance();
         branding.value = data.branding;
-        receipt.value = data.receipt;
+        receipt.value = withFooterLines(data.receipt);
         defaults.value = data.defaults;
         committed = { ...data.branding };
     } catch (e) {
@@ -174,6 +174,19 @@ function addHeaderLine() {
 function removeHeaderLine(i) {
     receipt.value.header_lines.splice(i, 1);
 }
+function addFooterLine() {
+    if (receipt.value.footer_lines.length < 5) receipt.value.footer_lines.push('');
+}
+function removeFooterLine(i) {
+    receipt.value.footer_lines.splice(i, 1);
+}
+
+// A server that predates footer lists sends only `footer`; show it as line one.
+function withFooterLines(r) {
+    const lines = Array.isArray(r.footer_lines) ? r.footer_lines : (r.footer ? [r.footer] : []);
+
+    return { ...r, footer_lines: [...lines] };
+}
 
 async function saveReceipt() {
     // The name and the logo live on this tab now — they are things the guest
@@ -195,12 +208,13 @@ async function saveReceipt() {
     try {
         const res = await SettingsApi.updateReceiptSettings({
             header_lines: receipt.value.header_lines,
-            footer: receipt.value.footer,
+            footer_lines: receipt.value.footer_lines,
             show_logo: receipt.value.show_logo,
+            show_branch: receipt.value.show_branch,
             show_address: receipt.value.show_address,
             show_phone: receipt.value.show_phone,
         });
-        receipt.value = res.receipt;
+        receipt.value = withFooterLines(res.receipt);
         notice.value = 'Receipt settings saved.';
         await loadPreview();
     } catch (e) {
@@ -253,6 +267,7 @@ const logoPreviewUrl = computed(() => {
 const livePreviewRows = computed(() => {
     const rows = [];
     let linesDone = false;
+    let footerDone = false;
 
     for (const row of previewRows.value) {
         switch (row.field) {
@@ -264,6 +279,10 @@ const livePreviewRows = computed(() => {
 
             case 'business_name':
                 rows.push({ ...row, text: branding.value.business_name || row.text });
+                break;
+
+            case 'branch':
+                if (receipt.value.show_branch !== false) rows.push(row);
                 break;
 
             case 'address':
@@ -285,7 +304,13 @@ const livePreviewRows = computed(() => {
                 break;
 
             case 'footer':
-                rows.push({ ...row, text: receipt.value.footer || row.text });
+                // Same as the header lines: the saved ones are swapped for the
+                // typed ones, once, where the first of them sat.
+                if (footerDone) break;
+                footerDone = true;
+                for (const line of receipt.value.footer_lines || []) {
+                    if (String(line).trim()) rows.push({ ...row, text: line });
+                }
                 break;
 
             default:
@@ -313,6 +338,24 @@ const livePreviewRows = computed(() => {
             rows.splice(at, 0, ...typed.map((text) => ({
                 kind: 'text', text, align: 'center', bold: false, size: 1,
                 section: 'header', style: 'sub', field: 'header_line',
+            })));
+        }
+    }
+
+    // Footer lines typed onto a receipt that was saved with none: they go
+    // after the blank spacer of the footer block, or before the paper feed.
+    if (!footerDone) {
+        const typed = (receipt.value.footer_lines || []).filter((l) => String(l).trim());
+
+        if (typed.length) {
+            // Above the software credit, which always closes the paper.
+            const lastFooter = rows.findLastIndex((r) => r.section === 'footer' && r.field !== 'credit');
+            const feed = rows.findIndex((r) => r.kind === 'feed');
+            const at = lastFooter !== -1 ? lastFooter + 1 : (feed === -1 ? rows.length : feed);
+
+            rows.splice(at, 0, ...typed.map((text) => ({
+                kind: 'text', text, align: 'center', bold: false, size: 1,
+                section: 'footer', field: 'footer',
             })));
         }
     }
@@ -556,14 +599,38 @@ onBeforeUnmount(() => {
                     </div>
 
                     <div>
-                        <label class="label">Footer</label>
-                        <input v-model="receipt.footer" class="input" placeholder="Thank you!" maxlength="120" />
-                        <p class="mt-1 text-right text-xs" :class="(receipt.footer || '').length >= 120 ? 'text-destructive' : 'text-muted-foreground'">{{ (receipt.footer || '').length }}/120 characters</p>
+                        <label class="label">Footer lines</label>
+                        <p class="mb-2 text-xs text-muted-foreground">
+                            Printed at the bottom of the receipt, one per row — a thank-you, a return policy, Wi-Fi details. Up to five.
+                        </p>
+                        <div class="space-y-2">
+                            <div v-for="(line, i) in receipt.footer_lines" :key="i" class="flex items-center gap-2">
+                                <input
+                                    v-model="receipt.footer_lines[i]"
+                                    class="input"
+                                    :placeholder="i === 0 ? 'Thank you!' : 'Please visit again'"
+                                    maxlength="120"
+                                />
+                                <button class="btn-ghost !h-9 !w-9 !px-0 text-destructive" @click="removeFooterLine(i)">
+                                    <Trash2 class="size-4" />
+                                </button>
+                            </div>
+                        </div>
+                        <button
+                            v-if="receipt.footer_lines.length < 5"
+                            class="btn-outline !h-8 mt-2 !text-xs"
+                            @click="addFooterLine"
+                        >
+                            <Plus class="size-3.5" /> Add line
+                        </button>
                     </div>
 
                     <div class="space-y-2">
                         <label class="flex items-center gap-2 text-sm">
                             <input v-model="receipt.show_logo" type="checkbox" class="size-4" /> Print the logo
+                        </label>
+                        <label class="flex items-center gap-2 text-sm">
+                            <input v-model="receipt.show_branch" type="checkbox" class="size-4" /> Print the branch name
                         </label>
                         <label class="flex items-center gap-2 text-sm">
                             <input v-model="receipt.show_address" type="checkbox" class="size-4" /> Print the branch address

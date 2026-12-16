@@ -88,7 +88,10 @@ class BrandingController extends Controller
             'header_lines' => ['sometimes', 'array', 'max:5'],
             'header_lines.*' => ['nullable', 'string', 'max:60'],
             'footer' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'footer_lines' => ['sometimes', 'array', 'max:5'],
+            'footer_lines.*' => ['nullable', 'string', 'max:120'],
             'show_logo' => ['sometimes', 'boolean'],
+            'show_branch' => ['sometimes', 'boolean'],
             'show_address' => ['sometimes', 'boolean'],
             'show_phone' => ['sometimes', 'boolean'],
         ]);

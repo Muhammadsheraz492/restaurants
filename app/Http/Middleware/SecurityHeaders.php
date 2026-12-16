@@ -13,6 +13,12 @@ class SecurityHeaders
     {
         $response = $next($request);
 
+        // Kept apart from the security switch below: hiding the site from
+        // search engines must not depend on the other headers being on.
+        if (! config('app.search_indexing')) {
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        }
+
         if (! config('security.headers.enabled')) {
             return $response;
         }

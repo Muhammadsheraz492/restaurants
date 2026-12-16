@@ -121,6 +121,14 @@
     .app-content-shell {
         background: hsl(210 25% 98%);
     }
+    /* A strip that scrolls sideways under its own arrow buttons — no bar. */
+    .scrollbar-hide {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+    .scrollbar-hide::-webkit-scrollbar {
+        display: none;
+    }
     .app-scrollbar {
         scrollbar-width: thin;
         scrollbar-color: hsl(var(--muted-foreground) / 0.32) transparent;
@@ -579,6 +587,16 @@
         @apply overflow-auto;
         scrollbar-width: thin;
         scrollbar-color: hsl(var(--muted-foreground) / 0.34) hsl(var(--muted) / 0.18);
+        /* Sideways only: a wide table's horizontal swipe must not turn into
+           the browser's back gesture. Vertical scrolling passes straight on
+           to the page — with `contain` on both axes, a table that does not
+           scroll itself swallowed the wheel and the page would not move
+           while the pointer was over it. */
+        overscroll-behavior-x: contain;
+    }
+    /* A table with a height cap scrolls on its own; keep that scroll from
+       running on into the page when it hits the end. */
+    .table-scroll.table-scroll-capped {
         overscroll-behavior: contain;
     }
     .table-scroll::-webkit-scrollbar {

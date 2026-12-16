@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-vue-next';
 import Pagination from '@/components/Pagination.vue';
 import { registerExporter, unregisterExporter } from '@/lib/reportExport';
+import { useRoute } from 'vue-router';
+import { loadPageSize, savePageSize } from '@/lib/pageSizePref';
 
 /**
  * The index table.
@@ -56,10 +58,12 @@ const props = defineProps({
 
     /* ---- Sticky head/foot + pagination ---------------------------------- */
 
-    // Cap the body height so the head and foot have something to stick to.
-    // Any Tailwind max-height class; '' turns sticky off and lets the table
-    // run to its natural height (right for a short embedded table).
-    maxHeight: { type: String, default: 'max-h-[32rem]' },
+    // A Tailwind max-height class caps the body and gives the table its own
+    // scrollbar, which the head and foot then stick to. The default is no
+    // cap: the table runs to its natural height and the PAGE scrolls, because
+    // a capped table inside a scrolling page put two scrollbars side by side.
+    // Pass a cap only where a table must stay a fixed size (a dialog, a panel).
+    maxHeight: { type: String, default: '' },
     // Rows per page. 0 shows everything and hides the bar.
     pageSize: { type: Number, default: 25 },
     pageSizes: { type: Array, default: () => [25, 50, 100] },
@@ -74,7 +78,12 @@ const emit = defineEmits(['change']);
 
 const sort = ref({ key: null, dir: 'asc' });
 const page = ref(1);
-const perPage = ref(props.pageSize);
+// The page size a viewer picks is remembered per screen (and per table, by
+// its item label), so a refresh keeps "50 per page". Server lists remember
+// theirs in useServerList, which owns their state.
+const route = useRoute();
+const sizeScope = route ? `${route.path}|${props.itemLabel}` : null;
+const perPage = ref(props.pageSize ? loadPageSize(sizeScope, props.pageSize, props.pageSizes) : props.pageSize);
 
 const visible = computed(() => props.columns.filter((c) => !c.hidden));
 
@@ -189,7 +198,10 @@ const barPerPage = computed({
     get: () => (serverMode.value ? props.server.perPage : perPage.value),
     set: (value) => {
         if (serverMode.value) emit('change', { ...props.server, page: 1, perPage: value });
-        else perPage.value = value;
+        else {
+            perPage.value = value;
+            savePageSize(sizeScope, value, props.pageSize);
+        }
     },
 });
 
@@ -233,7 +245,7 @@ watch(() => props.rows, () => nextTick(measure));
     <div ref="root" class="table-card table-card-modern" data-export-table>
         <!-- The scroll container. Sticky head/foot stick against THIS, which
              is why it needs the height cap. -->
-        <div ref="scroller" class="table-scroll" :class="maxHeight" @scroll.passive="measure">
+        <div ref="scroller" class="table-scroll" :class="[maxHeight, sticky ? 'table-scroll-capped' : '']" @scroll.passive="measure">
             <table class="tbl tbl-modern" :class="[sticky ? 'tbl-sticky' : '', tableClass]">
                 <thead>
                     <tr>
