@@ -397,8 +397,19 @@ class KitchenTicketService
         return $ticket;
     }
 
+    /**
+     * Tell the kitchen screens. This is a live nicety on top of a sale that
+     * is already saved: if the queue or broadcast server is down (Redis or
+     * Reverb not running), log it and carry on. It used to throw after the
+     * payment had gone through, so the till showed "server error", kept the
+     * paid order and then answered "This order is not open."
+     */
     protected function broadcast(object $event): void
     {
-        event($event);
+        try {
+            event($event);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }

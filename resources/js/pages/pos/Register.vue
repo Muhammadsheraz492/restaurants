@@ -1105,13 +1105,33 @@ async function restoreLocalDraft() {
     }
 
     if (draft.order_id) {
-        // It had already been committed. Take the server's copy — it knows
-        // what was fired, discounted or part-paid since.
-        if (await resumeOrder(draft.order_id, { quiet: true })) {
+        // It had already been committed. Ask the server what became of it
+        // before showing anything.
+        const existing = await OrderingApi.order(draft.order_id).catch(() => null);
+
+        // Paid or voided since (on this till, another tab or another PC):
+        // the sale is finished. Bringing its lines back as a new cart sold
+        // the same items twice, and charging that cart's old order answered
+        // "This order is not open." Drop the draft and say so instead.
+        if (existing && existing.status && existing.status !== "open") {
+            clearLocalDraft();
+            notify.info(
+                existing.status === "voided"
+                    ? `Order #${existing.order_number} was voided, so it was not restored.`
+                    : `Order #${existing.order_number} was already paid, so it was not restored.`,
+                { duration: 6000 },
+            );
+            return;
+        }
+
+        // Still open: take the server's copy — it knows what was fired,
+        // discounted or part-paid since.
+        if (existing && (await resumeOrder(draft.order_id, { quiet: true }))) {
             showToast(`Order #${serverOrder.value?.order_number} restored.`);
             return;
         }
-        // Paid, voided or deleted since — fall through and keep the lines.
+        // Deleted, or the server could not be reached — fall through and
+        // keep the lines, so nothing the cashier rang up is lost.
     }
 
     orderType.value = draft.order_type || DEFAULT_ORDER_TYPE;
