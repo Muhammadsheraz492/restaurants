@@ -4,6 +4,7 @@ import {
     accentColour,
     thermalPrintCss,
     imagesReady,
+    printWidthMm,
 } from "@/lib/print";
 
 
@@ -79,28 +80,31 @@ function combinedCss() {
     return `
 
 @page {
-    size: 80mm auto;
+    /* The page is exactly as wide as the receipt. Declared 80mm, it
+       did not match drivers whose paper is really 72mm (POS-80:
+       "80 x 3276mm" is 71.9mm), and Chrome cut the right edge. */
+    size: ${printWidthMm()}mm auto;
 
     margin: 0;
 }
 
 
-/* Drawn inside the ~72mm an 80mm thermal head can print, so nothing
-   runs off the right edge of the slip (see print.js). */
+/* Drawn inside the width the branch's printer can reach, so nothing
+   runs off the right edge of the slip (see printWidthMm in print.js). */
 html,
 body {
     margin: 0;
 
     padding: 0;
 
-    width: 72mm;
+    width: ${printWidthMm()}mm;
 
     background: #fff;
 }
 
 
 body {
-    width: 72mm;
+    width: ${printWidthMm()}mm;
 
     padding:
         3mm

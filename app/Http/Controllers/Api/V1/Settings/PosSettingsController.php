@@ -27,6 +27,7 @@ class PosSettingsController extends Controller
     {
         $data = $request->validate([
             'kitchen_dispatch' => ['sometimes', Rule::in(PosSettingsService::dispatchOptions())],
+            'print_width_mm' => ['sometimes', 'integer', Rule::in(PosSettingsService::printWidthOptions())],
         ]);
 
         return response()->json(['data' => ['pos' => $this->pos->save(

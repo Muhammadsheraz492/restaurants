@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/stores/auth';
+
 /**
  * Receipt printing helpers.
  *
@@ -68,6 +70,29 @@ export function paperMoney(value) {
     /* Math.round(-0.4) is -0, and -0 prints as "-0". */
     return (whole === 0 ? 0 : whole)
         .toLocaleString('en-US');
+}
+
+
+/* =========================================================
+ * PRINT WIDTH
+ * ========================================================= */
+
+/**
+ * How wide (mm) the receipt and kitchen slip are drawn, from the branch's
+ * POS settings (Settings → Point of sale). An 80mm roll's head reaches only
+ * ~72mm, and many printers less or offset to the right, which cut off the
+ * Total column. 68 is the safe default.
+ */
+export const PRINT_WIDTH_DEFAULT = 68;
+
+export function printWidthMm() {
+    try {
+        const value = Number(useAuthStore().tenant?.pos?.print_width_mm);
+
+        return value >= 40 && value <= 80 ? value : PRINT_WIDTH_DEFAULT;
+    } catch {
+        return PRINT_WIDTH_DEFAULT;
+    }
 }
 
 
@@ -826,19 +851,23 @@ export function receiptCss(accent = '#F2542D') {
     line-height: 1.35;
 }
 
-/* The software credit: small and dull, under the restaurant's own lines.
-   Regular weight and grey — a thermal head prints grey as a lighter,
-   dithered tone, so it reads as a signature rather than part of the bill. */
+/* The developer credit under the footer. Kept quiet by SIZE, not
+   colour: a thermal head cannot print grey, it dithers it into a
+   speckle that is barely readable on paper. So it prints in solid
+   black, small and regular weight, which reads as a signature
+   rather than part of the bill. */
 .rcpt .foot-credit {
     margin-top: 6px;
 
     text-align: center;
 
-    font-size: 11px;
+    font-size: var(--fs-xs);
 
     font-weight: var(--w-text);
 
-    color: #6b6b6b !important;
+    letter-spacing: 0.2px;
+
+    color: #000 !important;
 
     line-height: 1.3;
 }
@@ -2160,30 +2189,33 @@ function buildDocument(
 <style>
 
 @page {
-    size: 80mm auto;
+    /* The page is exactly as wide as the receipt. Declared 80mm, it
+       did not match drivers whose paper is really 72mm (POS-80:
+       "80 x 3276mm" is 71.9mm), and Chrome cut the right edge. */
+    size: ${printWidthMm()}mm auto;
     margin: 0;
 }
 
 
-/* The roll is 80mm but an 80mm thermal head prints only ~72mm of it
-   (576 dots), measured from its own left edge. Laid out 80mm wide,
-   the last few millimetres — invoice numbers, the Total column —
-   fell off the right of the paper. So the page stays 80mm and the
-   receipt is drawn inside the 72mm the head can reach. */
+/* The roll is 80mm but the head prints only part of it (at most
+   ~72mm, 576 dots; many printers less, or offset right). Laid out too
+   wide, the last few millimetres — invoice numbers, the Total
+   column — fell off the paper. So the page stays 80mm and the receipt
+   is drawn inside the width set for this branch (printWidthMm). */
 html,
 body {
     margin: 0;
 
     padding: 0;
 
-    width: 72mm;
+    width: ${printWidthMm()}mm;
 
     background: #fff;
 }
 
 
 body {
-    width: 72mm;
+    width: ${printWidthMm()}mm;
 
     padding:
         3mm

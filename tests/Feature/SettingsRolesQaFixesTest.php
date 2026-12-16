@@ -114,6 +114,23 @@ class SettingsRolesQaFixesTest extends TestCase
         $this->assertSame(0, $branchRows());
     }
 
+    public function test_the_receipt_print_width_defaults_safe_and_can_be_changed(): void
+    {
+        $as = $this->actingAs($this->admin, 'user');
+
+        // 68mm: inside what every 80mm thermal head can reach.
+        $as->getJson('/api/v1/settings/pos')->assertOk()->assertJsonPath('data.pos.print_width_mm', 68);
+
+        $as->putJson('/api/v1/settings/pos', ['print_width_mm' => 72])
+            ->assertOk()->assertJsonPath('data.pos.print_width_mm', 72);
+        $as->getJson('/api/v1/settings/pos')->assertJsonPath('data.pos.print_width_mm', 72)
+            ->assertJsonPath('data.pos.kitchen_dispatch', 'both');
+
+        // Only the widths on offer.
+        $as->putJson('/api/v1/settings/pos', ['print_width_mm' => 95])
+            ->assertStatus(422)->assertJsonValidationErrors('print_width_mm');
+    }
+
     public function test_footer_lines_are_capped_at_five(): void
     {
         $this->actingAs($this->admin, 'user')->putJson('/api/v1/settings/appearance/receipt', [

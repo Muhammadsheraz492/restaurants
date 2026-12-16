@@ -14,6 +14,21 @@ class PosSettingsService
     public const DISPATCH_BOARD = 'board';
     public const DISPATCH_BOTH = 'both';
 
+    /**
+     * How wide the receipt is drawn, in mm. An 80mm roll's head prints at
+     * most ~72mm, and many printers less, or offset to the right — so the
+     * Total column was being cut off. 68 clears every 80mm printer seen so
+     * far; a branch whose printer reaches further can widen it, a 58mm roll
+     * uses 48.
+     */
+    public const PRINT_WIDTH_DEFAULT = 68;
+
+    /** @return array<int, int> */
+    public static function printWidthOptions(): array
+    {
+        return [72, 70, 68, 66, 64, 48];
+    }
+
     public function __construct(protected TenantContext $tenant)
     {
     }
@@ -39,6 +54,9 @@ class PosSettingsService
             'kitchen_dispatch' => in_array($dispatch, self::dispatchOptions(), true)
                 ? $dispatch
                 : self::DISPATCH_BOTH,
+            'print_width_mm' => in_array((int) ($stored['print_width_mm'] ?? 0), self::printWidthOptions(), true)
+                ? (int) $stored['print_width_mm']
+                : self::PRINT_WIDTH_DEFAULT,
         ];
     }
 
@@ -52,6 +70,10 @@ class PosSettingsService
 
         if (array_key_exists('kitchen_dispatch', $values)) {
             $current['kitchen_dispatch'] = $values['kitchen_dispatch'];
+        }
+
+        if (array_key_exists('print_width_mm', $values)) {
+            $current['print_width_mm'] = (int) $values['print_width_mm'];
         }
 
         $tenantId = $this->tenant->id();
