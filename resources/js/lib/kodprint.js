@@ -5,6 +5,7 @@ import {
     thermalPrintCss,
     imagesReady,
     printWidthMm,
+    fitPageToContent,
 } from "@/lib/print";
 
 
@@ -80,11 +81,7 @@ function combinedCss() {
     return `
 
 @page {
-    /* The page is exactly as wide as the receipt. Declared 80mm, it
-       did not match drivers whose paper is really 72mm (POS-80:
-       "80 x 3276mm" is 71.9mm), and Chrome cut the right edge. */
-    size: ${printWidthMm()}mm auto;
-
+    /* Sized to the slip once it is laid out (fitPageToContent). */
     margin: 0;
 }
 
@@ -108,7 +105,8 @@ body {
 
     padding:
         3mm
-        2mm;
+        2mm
+        0;
 
     box-sizing:
         border-box;
@@ -1124,6 +1122,11 @@ function printPages(
                     try {
 
                         await imagesReady(
+                            frame.contentDocument
+                        );
+
+
+                        fitPageToContent(
                             frame.contentDocument
                         );
 

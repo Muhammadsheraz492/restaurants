@@ -96,6 +96,34 @@ export function printWidthMm() {
 }
 
 
+/**
+ * Make the printed page exactly as long as the receipt.
+ *
+ * Without a page size Chrome uses the paper chosen in the print dialog
+ * (e.g. "80 x 297mm"), and the printer feeds out the whole sheet: a short
+ * receipt came out with a long blank tail. So once the receipt is laid
+ * out, measure it and declare a page of that size. The page width is
+ * what the driver's paper really is (72mm for an 80mm roll, 48mm for a
+ * 58mm roll); the receipt itself stays inside printWidthMm().
+ */
+export function fitPageToContent(doc) {
+    try {
+        const body = doc?.body;
+        if (!body) return;
+
+        const pxPerMm = 96 / 25.4;
+        const heightMm = Math.ceil(body.scrollHeight / pxPerMm) + 1;
+        const widthMm = Math.max(printWidthMm(), printWidthMm() <= 48 ? 48 : 72);
+
+        const style = doc.createElement('style');
+        style.textContent = `@page { size: ${widthMm}mm ${Math.max(heightMm, 20)}mm; margin: 0; }`;
+        doc.head.appendChild(style);
+    } catch {
+        // Measuring failed: print on the dialog's paper as before.
+    }
+}
+
+
 /* =========================================================
  * BRAND COLOR
  * ========================================================= */
@@ -314,7 +342,9 @@ export function receiptCss(accent = '#F2542D') {
 
 
 .rcpt .feed {
-    height: 4mm;
+    /* Two of these end the receipt: just enough paper past the last
+       line for the cutter, without a blank tail. */
+    height: 2.5mm;
 }
 
 
@@ -2189,10 +2219,8 @@ function buildDocument(
 <style>
 
 @page {
-    /* The page is exactly as wide as the receipt. Declared 80mm, it
-       did not match drivers whose paper is really 72mm (POS-80:
-       "80 x 3276mm" is 71.9mm), and Chrome cut the right edge. */
-    size: ${printWidthMm()}mm auto;
+    /* The size is set once the receipt is laid out (fitPageToContent),
+       so the page ends where the receipt ends. */
     margin: 0;
 }
 
@@ -2219,7 +2247,8 @@ body {
 
     padding:
         3mm
-        2mm;
+        2mm
+        0;
 
     box-sizing:
         border-box;
@@ -2338,6 +2367,11 @@ export function printReceipt(
                     try {
 
                         await imagesReadyImpl(
+                            frame.contentDocument
+                        );
+
+
+                        fitPageToContent(
                             frame.contentDocument
                         );
 
