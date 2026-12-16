@@ -64,15 +64,18 @@ class ComboService
         }
 
         $total = max(0, (int) $combo->price + $upgrades);
-        $shares = Money::fromPaisa($total)->allocate($weights);
+        $shares = array_map(
+            fn ($share) => $share instanceof Money ? $share->paisa : (int) $share,
+            Money::fromPaisa($total)->allocate($weights),
+        );
+        $shares = $this->evenOutShares($shares, array_column($components, 'slot_qty'));
 
         $key = (string) \Illuminate\Support\Str::uuid();
         $lines = [];
 
         foreach ($components as $i => $component) {
-            $share = $shares[$i];
             $slotQty = $component['slot_qty'];
-            $sharePaisa = $share instanceof Money ? $share->paisa : (int) $share;
+            $sharePaisa = $shares[$i];
 
             $lines[] = [
                 'variant_id' => $component['variant']->id,
@@ -89,6 +92,44 @@ class ComboService
         }
 
         return $lines;
+    }
+
+    /**
+     * A slot of N units is priced per unit (share / N), so a share that does
+     * not divide by N loses paisa and the deal no longer adds up to its price
+     * ("3 Zinger Shawarma" in a Rs 1,140 deal came to Rs 1,139.98). Trim each
+     * such share to a multiple of N and give the trimmed paisa to a part that
+     * can take them whole: a single unit if there is one, else any part whose
+     * unit count divides what is left.
+     *
+     * @param  list<int>  $shares  paisa per component
+     * @param  list<int>  $qtys  units per component
+     * @return list<int>
+     */
+    protected function evenOutShares(array $shares, array $qtys): array
+    {
+        $carry = 0;
+        foreach ($shares as $i => $share) {
+            $carry += $share % $qtys[$i];
+            $shares[$i] = $share - $share % $qtys[$i];
+        }
+
+        // Largest unit count last: single units soak up any remainder first.
+        $order = array_keys($qtys);
+        usort($order, fn ($a, $b) => $qtys[$a] <=> $qtys[$b] ?: $shares[$b] <=> $shares[$a]);
+
+        foreach ($order as $i) {
+            if ($carry === 0) {
+                break;
+            }
+            $give = $carry - $carry % $qtys[$i];
+            $shares[$i] += $give;
+            $carry -= $give;
+        }
+
+        // Only left over when every part is multi-unit and no split is exact
+        // (e.g. an odd price across pairs): the order's rounding covers it.
+        return $shares;
     }
 
     /** Every slot's min/max must be respected, and options must belong to it. */

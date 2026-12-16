@@ -142,6 +142,78 @@ class OrderLineNameTest extends TestCase
         $this->assertSame('Deal 12 · Small - Shawarma', $order->fresh()->items()->sole()->name);
     }
 
+    public function test_every_go_eleven_poster_deal_rings_up_at_exactly_its_price(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        putenv("TENANT_ID={$this->tenant->id}");
+        try {
+            $this->seed(\Database\Seeders\GoElevenDealsSeeder::class);
+        } finally {
+            putenv('TENANT_ID');
+        }
+
+        $poster = ['01' => 1140, '02' => 1180, '03' => 500, '04' => 330, '05' => 1750, '06' => 750,
+            '07' => 780, '08' => 1550, '09' => 1650, '10' => 2000, '11' => 860, '12' => 750];
+
+        $this->actingAs($this->user, 'user');
+        $orders = app(OrderService::class);
+
+        foreach ($poster as $n => $rupees) {
+            $combo = Combo::where('code', "GE-DEAL-{$n}")->with('slots.options')->firstOrFail();
+            $picks = $combo->slots->map(fn ($s) => [
+                'combo_slot_id' => $s->id, 'menu_item_variant_id' => $s->options->first()->menu_item_variant_id,
+            ])->all();
+
+            foreach ([1, 2] as $qty) {
+                $order = $orders->open(['order_type' => Order::TYPE_TAKEAWAY]);
+                $orders->syncItems($order, app(ComboService::class)->buildLines($combo, $picks, $qty));
+
+                $lines = $order->fresh()->items;
+                $this->assertSame($rupees * 100 * $qty, (int) $lines->sum(fn ($l) => (int) $l->unit_price * $l->quantity),
+                    "Deal {$n} x{$qty} must add up to the poster price, with no rounding.");
+            }
+        }
+    }
+
+    public function test_go_eleven_deals_update_existing_deals_and_reuse_the_menu(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        // The live shop: its own product names, and "Deal 01" holding one part.
+        $shawarma = $this->product('Zinger - Shawarma', ['Zinger - Shawarma' => true]);
+        $fries = $this->product('Large Fries', ['Large Fries' => true]);
+        $deal = Combo::create(['tenant_id' => $this->tenant->id, 'name' => 'Deal 01', 'price' => 114000, 'is_active' => true]);
+        $slot = ComboSlot::create(['tenant_id' => $this->tenant->id, 'combo_id' => $deal->id, 'name' => 'Zinger',
+            'min_choices' => 1, 'max_choices' => 1, 'quantity' => 1, 'sort_order' => 0]);
+        ComboSlotOption::create(['tenant_id' => $this->tenant->id, 'combo_slot_id' => $slot->id,
+            'menu_item_variant_id' => $shawarma->variants()->value('id'), 'price_delta' => 0, 'sort_order' => 0]);
+
+        $seed = function () {
+            putenv("TENANT_ID={$this->tenant->id}");
+            try {
+                $this->seed(\Database\Seeders\GoElevenDealsSeeder::class);
+            } finally {
+                putenv('TENANT_ID');
+            }
+        };
+        $seed();
+        $seed(); // twice: still no duplicates
+
+        $this->assertSame(12, Combo::count(), 'Deal 01 is updated, not added again.');
+        $deal->refresh()->load('slots.options.variant.menuItem');
+        $this->assertSame('GE-DEAL-01', $deal->code);
+        $this->assertSame(114000, (int) $deal->price);
+        $this->assertSame(
+            [['Zinger - Shawarma', 3], ['Large Fries', 1], ['Dip Sauce', 1], ['Soft Drink', 1]],
+            $deal->slots->map(fn ($s) => [$s->options->first()->variant->menuItem->name, (int) $s->quantity])->all(),
+        );
+        // The shop's own products are used, not copies of them.
+        $this->assertSame(1, MenuItem::where('name', 'Zinger - Shawarma')->count());
+        $this->assertSame(0, MenuItem::where('name', 'Zinger Shawarma')->count());
+        $this->assertSame(1, MenuItem::where('name', 'Soft Drink')->count());
+        $this->assertNotNull($fries->fresh());
+    }
+
     public function test_the_receipt_prints_a_deal_as_one_line_with_its_parts_under_it(): void
     {
         $fries = $this->product('Fries', ['Small' => true, 'Large' => true]);
