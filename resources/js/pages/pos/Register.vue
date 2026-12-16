@@ -1806,6 +1806,29 @@ async function onPay(payments) {
             resetOrder();
             return;
         }
+        // The order was closed elsewhere — usually paid on another till or
+        // tab that had the same bill open. Nothing was charged here. Say
+        // what happened and clear the screen, instead of leaving a paid
+        // order on it that answers every Pay with "This order is not open."
+        if (e.response?.status === 422 && e.response?.data?.errors?.order && serverOrder.value?.id) {
+            const closed = await OrderingApi.order(serverOrder.value.id).catch(() => null);
+            const status = closed?.status ?? closed?.data?.status;
+            if (status === "completed" || status === "voided") {
+                const number = closed?.order_number ?? closed?.data?.order_number ?? serverOrder.value.order_number;
+                payDialog.value.open = false;
+                freeTableAfterPay.value = null;
+                settleRunAfterPay.value = null;
+                resetOrder();
+                notify.warning(
+                    status === "completed"
+                        ? `Order #${number} was already paid (on another till or tab). Nothing was charged again. Reprint it from Sale history if needed.`
+                        : `Order #${number} was voided on another till. Nothing was charged.`,
+                    { duration: 8000 },
+                );
+                await loadOpenBills();
+                return;
+            }
+        }
         const message =
             e.response?.data?.errors?.payments?.[0] ||
             e.response?.data?.message ||
