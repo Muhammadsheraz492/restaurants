@@ -110,6 +110,28 @@ class DineInTableTest extends TestCase
             ->assertJsonPath('data.0.has_open_order', true);
     }
 
+    public function test_an_empty_bill_left_open_stops_holding_its_table(): void
+    {
+        // Go.Eleven: T1 and T2 were opened, nothing was rung up, and the empty
+        // bills kept both tables off the till's Dine-in list overnight.
+        $left = $this->open(['order_type' => 'dine_in', 'table_label' => 'T1'])->assertCreated()->json('data.id');
+
+        $listed = fn () => collect($this->actingAs($this->user, 'user')->getJson('/api/v1/tables')->assertOk()->json('data'))
+            ->firstWhere('id', $this->table->id)['has_open_order'];
+
+        // Fresh, it still holds the table: another till may be ringing it up.
+        $this->assertTrue($listed());
+
+        $this->travel(\App\Models\Order::ABANDONED_EMPTY_AFTER_MINUTES + 1)->minutes();
+
+        $this->assertFalse($listed(), 'An old empty bill no longer hides the table.');
+
+        $next = $this->open(['order_type' => 'dine_in', 'table_label' => 'T1'])->assertCreated()->json('data.id');
+
+        $this->assertNotSame($left, $next);
+        $this->assertSame(\App\Models\Order::STATUS_VOIDED, \App\Models\Order::find($left)->status, 'The empty bill is voided, not left open.');
+    }
+
     public function test_a_seated_table_with_no_open_bill_takes_the_next_order(): void
     {
         $first = $this->open(['order_type' => 'dine_in', 'table_label' => 'T1'])->assertCreated()->json('data');

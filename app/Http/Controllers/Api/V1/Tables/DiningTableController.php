@@ -20,7 +20,7 @@ class DiningTableController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = DiningTable::with(['floor.branch', 'branch'])
-            ->withCount(['openOrders as open_orders_count'])
+            ->withCount(['openOrders as open_orders_count' => fn ($q) => $q->holdingTable()])
             ->orderBy('number');
 
         if ($floorId = $request->query('floor_id')) {

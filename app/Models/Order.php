@@ -191,6 +191,36 @@ class Order extends Model
         return $this->belongsTo(Branch::class);
     }
 
+    /** How long an EMPTY open bill may hold its table before it counts as left behind. */
+    public const ABANDONED_EMPTY_AFTER_MINUTES = 10;
+
+    /**
+     * Open bills that really hold a table: anything with a live line or a
+     * payment on it, and an empty one only while it is fresh (another till
+     * may be ringing it up right now). A table opened and then walked away
+     * from — no items, nothing paid — used to keep the table off the till's
+     * Dine-in list for good.
+     */
+    public function scopeHoldingTable(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query
+            ->where('status', self::STATUS_OPEN)
+            ->where(fn ($q) => $q
+                ->whereHas('items', fn ($i) => $i->where('is_voided', false))
+                ->orWhereHas('payments')
+                ->orWhere('created_at', '>', now()->subMinutes(self::ABANDONED_EMPTY_AFTER_MINUTES)));
+    }
+
+    /** Open, empty, unpaid and older than the grace period: safe to void. */
+    public function scopeAbandonedEmpty(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query
+            ->where('status', self::STATUS_OPEN)
+            ->whereDoesntHave('items', fn ($i) => $i->where('is_voided', false))
+            ->whereDoesntHave('payments')
+            ->where('created_at', '<=', now()->subMinutes(self::ABANDONED_EMPTY_AFTER_MINUTES));
+    }
+
     public function isOpen(): bool
     {
         return $this->status === self::STATUS_OPEN;

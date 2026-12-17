@@ -392,7 +392,14 @@ class OrderController extends Controller
 
     protected function assertNoOpenOrder(TableSession $visit): void
     {
-        $open = $visit->orders()->where('status', Order::STATUS_OPEN)->exists();
+        // A bill opened on this table and left empty (nothing rung up,
+        // nothing paid, past the grace period) is cleared out of the way
+        // rather than locking the table.
+        foreach ($visit->orders()->abandonedEmpty()->get() as $empty) {
+            $this->orders->voidOrder($empty, 'Empty bill left open on the table; cleared when the table was taken again.');
+        }
+
+        $open = $visit->orders()->holdingTable()->exists();
 
         abort_if(
             $open,
