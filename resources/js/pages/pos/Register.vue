@@ -2251,7 +2251,9 @@ async function buildLocalComboRows(payload, touchedStamp = null) {
         };
         const { name, est_unit, est_addons, modifiers } = buildDisplay(linePayload);
         return {
-            name,
+            // An item switched off in the menu is not in variantById; the
+            // server names it instead of the bare "Item".
+            name: variantById.value[line.variant_id] ? name : line.part_name || name,
             est_unit,
             est_addons,
             modifiers,
@@ -2300,7 +2302,9 @@ function rebuildCartFromServer() {
             const { name, est_unit, est_addons, modifiers } =
                 buildDisplay(payload);
             return {
-                name,
+                // A deal part whose item is hidden from the menu is not in
+                // variantById: keep the name the server stored.
+                name: variantById.value[i.variant_id] ? name : i.name || name,
                 est_unit,
                 est_addons,
                 modifiers,

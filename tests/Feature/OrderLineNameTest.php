@@ -142,6 +142,54 @@ class OrderLineNameTest extends TestCase
         $this->assertSame('Deal 12 · Small - Shawarma', $order->fresh()->items()->sole()->name);
     }
 
+    public function test_an_item_switched_off_in_the_menu_still_sells_inside_a_deal_but_not_alone(): void
+    {
+        // Go.Eleven switched "Soft Drink" off to drop its tile, and every deal
+        // with a drink was refused: "This item is not available."
+        $drink = $this->product('Soft Drink', ['1 Litre' => true]);
+        $drink->update(['is_active' => false]);
+        $variant = MenuItemVariant::where('menu_item_id', $drink->id)->sole();
+
+        $combo = Combo::create(['tenant_id' => $this->tenant->id, 'name' => 'Deal 02', 'price' => 30000, 'is_active' => true]);
+        $slot = ComboSlot::create([
+            'tenant_id' => $this->tenant->id, 'combo_id' => $combo->id, 'name' => 'Drink',
+            'min_choices' => 1, 'max_choices' => 1, 'quantity' => 1, 'sort_order' => 0,
+        ]);
+        ComboSlotOption::create([
+            'tenant_id' => $this->tenant->id, 'combo_slot_id' => $slot->id,
+            'menu_item_variant_id' => $variant->id, 'price_delta' => 0, 'sort_order' => 0,
+        ]);
+
+        $this->actingAs($this->user, 'user');
+        $orders = app(OrderService::class);
+
+        $order = $orders->open(['order_type' => Order::TYPE_TAKEAWAY]);
+        $orders->syncItems($order, app(ComboService::class)->buildLines($combo, [[
+            'combo_slot_id' => $slot->id, 'menu_item_variant_id' => $variant->id,
+        ]]));
+        $this->assertSame('Deal 02 · Soft Drink', $order->fresh()->items()->sole()->name);
+
+        // On its own, or claiming a deal that does not offer it: still refused.
+        $other = Combo::create(['tenant_id' => $this->tenant->id, 'name' => 'Other', 'price' => 100, 'is_active' => true]);
+        foreach ([[], ['combo_id' => $other->id]] as $extra) {
+            $alone = $orders->open(['order_type' => Order::TYPE_TAKEAWAY]);
+            try {
+                $orders->syncItems($alone, [['variant_id' => $variant->id, 'quantity' => 1, ...$extra]]);
+                $this->fail('A switched-off item must not sell outside its deal.');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertStringContainsString('not available', $e->getMessage());
+            }
+        }
+
+        // Sold out (unavailable) refuses even inside the deal.
+        $drink->update(['is_available' => false]);
+        $sold = $orders->open(['order_type' => Order::TYPE_TAKEAWAY]);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $orders->syncItems($sold, app(ComboService::class)->buildLines($combo->fresh('slots.options'), [[
+            'combo_slot_id' => $slot->id, 'menu_item_variant_id' => $variant->id,
+        ]]));
+    }
+
     public function test_every_go_eleven_poster_deal_rings_up_at_exactly_its_price(): void
     {
         \Illuminate\Support\Facades\Storage::fake('public');

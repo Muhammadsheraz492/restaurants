@@ -88,6 +88,9 @@ class ComboService
                 'combo_id' => $combo->id,
                 'combo_line_key' => $key,
                 'name_prefix' => $combo->name,
+                // The till names a part from its menu, which does not list an
+                // item switched off there; this is its fallback.
+                'part_name' => trim(($component['variant']->menuItem?->name ?? 'Item').' ('.$component['variant']->name.')'),
             ];
         }
 

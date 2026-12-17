@@ -98,13 +98,16 @@ class ComboController extends Controller
     {
         return MenuItemVariant::query()
             ->where('is_active', true)
-            ->whereHas('menuItem', fn ($q) => $q->where('is_active', true))
-            ->with('menuItem:id,name,category_id')
+            // Items switched off in the menu stay pickable: a deal can still
+            // sell them (OrderService::findVariant) — e.g. a drink with no
+            // tile of its own. Only a deleted item drops out.
+            ->whereHas('menuItem')
+            ->with('menuItem:id,name,category_id,is_active')
             ->get()
             ->sortBy(fn (MenuItemVariant $v) => [$v->menuItem?->name, $v->sort_order])
             ->map(fn (MenuItemVariant $v) => [
                 'id' => $v->id,
-                'label' => $v->menuItem?->name.' ('.$v->name.')',
+                'label' => $v->menuItem?->name.' ('.$v->name.')'.($v->menuItem?->is_active ? '' : ' · hidden from menu'),
                 'item' => $v->menuItem?->name,
                 'variant' => $v->name,
                 'category_id' => $v->menuItem?->category_id,

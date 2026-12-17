@@ -285,7 +285,10 @@ class OrderService
             $name = implode(' / ', $labels);
             $listPrice = $basePrice;
         } else {
-            $variant = $this->findVariant((int) ($line['variant_id'] ?? 0));
+            $variant = $this->findVariant(
+                (int) ($line['variant_id'] ?? 0),
+                ! empty($line['combo_id']) ? (int) $line['combo_id'] : null,
+            );
             $basePrice = $variant->price->paisa;
             $baseCost = $this->costs->costForVariant($variant);
             [$taxRate, $taxInclusive] = $this->taxFor($variant);
@@ -610,16 +613,31 @@ class OrderService
         return $order->discount_type !== null && $order->discount_type !== self::DISCOUNT_RULE;
     }
 
-    protected function findVariant(int $id): MenuItemVariant
+    /**
+     * The variant a line sells, if it can be sold.
+     *
+     * An item switched OFF in the menu (is_active) is hidden from the till's
+     * grid, but it can still be sold as a part of a deal that offers it: a
+     * drink that only comes in deals should not need its own tile. Switching
+     * it off used to refuse every one of those deals with "This item is not
+     * available." Marked unavailable (sold out) still refuses, deal or not.
+     */
+    protected function findVariant(int $id, ?int $comboId = null): MenuItemVariant
     {
         $variant = MenuItemVariant::with(['menuItem.tax', 'recipe.lines.inventoryItem'])->find($id);
         if (! $variant) {
             throw ValidationException::withMessages(['variant_id' => "Menu item variant {$id} not found."]);
         }
 
+        $offeredByDeal = $comboId !== null
+            && \App\Models\ComboSlotOption::query()
+                ->where('menu_item_variant_id', $variant->id)
+                ->whereHas('slot', fn ($q) => $q->where('combo_id', $comboId))
+                ->exists();
+
         if (! $variant->is_active
             || ! $variant->menuItem
-            || ! $variant->menuItem->is_active
+            || (! $variant->menuItem->is_active && ! $offeredByDeal)
             || ! $variant->menuItem->is_available) {
             throw ValidationException::withMessages(['variant_id' => 'This item is not available.']);
         }
