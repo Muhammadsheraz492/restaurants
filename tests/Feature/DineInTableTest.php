@@ -132,6 +132,18 @@ class DineInTableTest extends TestCase
         $this->assertSame(\App\Models\Order::STATUS_VOIDED, \App\Models\Order::find($left)->status, 'The empty bill is voided, not left open.');
     }
 
+    public function test_freeing_a_table_voids_an_empty_bill_instead_of_refusing(): void
+    {
+        $bill = $this->open(['order_type' => 'dine_in', 'table_label' => 'T1'])->assertCreated()->json('data');
+
+        $this->actingAs($this->user, 'user')
+            ->postJson("/api/v1/table-sessions/{$bill['table_session_id']}/close")
+            ->assertOk();
+
+        $this->assertSame(\App\Models\Order::STATUS_VOIDED, \App\Models\Order::find($bill['id'])->status);
+        $this->assertSame(DiningTable::STATUS_FREE, $this->table->fresh()->status);
+    }
+
     public function test_a_seated_table_with_no_open_bill_takes_the_next_order(): void
     {
         $first = $this->open(['order_type' => 'dine_in', 'table_label' => 'T1'])->assertCreated()->json('data');

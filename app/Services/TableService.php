@@ -153,6 +153,18 @@ class TableService
     {
         $this->assertOpen($session);
 
+        // An open bill with nothing on it and nothing paid owes nothing: the
+        // table was opened and no order was taken. Void it as the table is
+        // freed, instead of refusing with "still has an unpaid order".
+        $empty = $session->orders()
+            ->where('status', Order::STATUS_OPEN)
+            ->whereDoesntHave('items', fn ($i) => $i->where('is_voided', false))
+            ->whereDoesntHave('payments')
+            ->get();
+        foreach ($empty as $order) {
+            app(OrderService::class)->voidOrder($order, 'Empty bill; table freed with nothing ordered.');
+        }
+
         $unsettled = $session->orders()
             ->whereIn('status', [Order::STATUS_OPEN])
             ->count();
